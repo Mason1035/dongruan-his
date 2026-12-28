@@ -17,6 +17,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 @RequestMapping("/api/account")
 public class AccountController {
     private final Access access;
+    private final PatientIdentity identity;
     private final LoginSessions sessions;
     private final PatientMapper patients;
     private final IdentityDirectory directory;
@@ -28,7 +29,8 @@ public class AccountController {
 
     AccountController(Access access, PatientMapper patients, IdentityDirectory directory,
             HttpServletRequest request, PaymentService payments, JdbcTemplate db,
-            SubmissionMapper submissions, LoginSessions sessions) {
+            SubmissionMapper submissions, LoginSessions sessions, PatientIdentity identity) {
+        this.identity = identity;
         this.sessions = sessions;
         this.access = access;
         this.patients = patients;
@@ -39,7 +41,11 @@ public class AccountController {
         this.submissions = submissions;
     }
 
-    public record SignUp(String name, String gender, int age, String password, boolean confirmed) {}
+    public record SignUp(String name, String gender, Integer age, String password, boolean confirmed,
+            @com.fasterxml.jackson.annotation.JsonProperty(access=com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+            String idNumber) {
+        @Override public String toString() { return "SignUp[redacted]"; }
+    }
     public record Recover(long card, String code, String password) {}
     public record ChangeSecret(String original, String password) {}
     public record Link(String code) {}
@@ -65,15 +71,16 @@ public class AccountController {
         access.limit("register:" + request.getRemoteAddr(), 10);
         check(form.confirmed(), "请确认使用模拟身份");
         Patient p = new Patient();
-        p.realName = required(form.name(), 30, "姓名");
-        check(form.age() >= 0 && form.age() <= 120
-                        && ("男".equals(form.gender()) || "女".equals(form.gender())),
-                "请检查性别与年龄");
+        p.realName = PatientIdentity.cardName(form.name());
+        String digest = identity.fingerprint(form.idNumber(), form.age(), form.gender());
         p.age = form.age();
         p.gender = form.gender();
         p.createdAt = LocalDateTime.now();
         p.pinDigest = IdentityDirectory.password(form.password());
+        submissions.gate();
+        identity.available(digest);
         patients.addPatient(p);
+        identity.bind(p.id, digest);
         directory.log("就诊卡 " + p.id, "自助建卡 · 模拟身份确认");
         // A newly allocated card cannot have a secret or delegated access yet.
         // Insert directly so concurrent signups never update the same missing-key gap in InnoDB.

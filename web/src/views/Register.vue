@@ -7,6 +7,7 @@ import { useHis } from '../store'
 import { confirm, money, problem, success, ticket } from '../utils'
 import { dateText, slotText, type Choice, type ScheduleDay, type Availability } from '../appointments'
 import DoctorPreference from './clinical/DoctorPreference.vue'
+import { readIdentity } from '../identity'
 import RegistrationIdentity from './RegistrationIdentity.vue'
 import SmartTriage from './SmartTriage.vue'
 import PatientTextSize from './PatientTextSize.vue'
@@ -20,10 +21,10 @@ const profile = h.data?.profile
 const previous = h.rescheduleVisit
 const flowTitle = previous ? '改约时间' : !patient ? '窗口挂号' : props.guest ? '查号源' : '预约挂号'
 const realName = ref(profile?.realName || ''),
-  age = ref<number | ''>(profile?.age ?? ''),
-  gender = ref(profile?.gender || '女')
+  idNumber = ref('')
 const repeat = ref(false),
   card = ref('')
+watch(repeat, () => { idNumber.value = '' })
 const week = ref<ScheduleDay[]>([])
 const day = ref(props.initial?.day || h.focusDay || h.today)
 const doctorId = ref(props.initial?.doctorId || h.focusDoctor)
@@ -405,9 +406,14 @@ async function submit() {
   }
   if (
     !patient &&
-    (!realName.value.trim() || (!repeat.value && age.value === '') || (repeat.value && !card.value))
+    (!realName.value.trim() || (repeat.value && !card.value))
   ) {
     warning.value = '请补全就诊人信息。'
+    return
+  }
+  const identity = !patient && !repeat.value ? readIdentity(idNumber.value, h.today) : null
+  if (identity && 'error' in identity) {
+    warning.value = identity.error
     return
   }
   h.checkout = {
@@ -416,8 +422,7 @@ async function submit() {
     registration: {
       ...choice,
       realName: realName.value,
-      age: Number(age.value),
-      gender: gender.value,
+      ...(identity || { age: profile?.age ?? 0, gender: profile?.gender || '' }),
       cardId: repeat.value ? Number(card.value) : profile?.id,
       expectedFee: d.fee,
       expectedDoctor: d.name,
@@ -483,14 +488,14 @@ usePatientBack(20, () => {
               {{ person.name }} · {{ person.id }}
             </option>
           </select>
-          <strong v-else>{{ realName }} · {{ age }} 岁</strong>
+          <strong v-else>{{ realName }} · {{ profile?.age }} 岁</strong>
           <small class="last" v-if="cards.length <= 1">卡号 {{ profile?.id }}</small>
         </section>
         <RegistrationIdentity
           v-else-if="!patient"
           v-model:name="realName"
-          v-model:gender="gender"
-          v-model:age="age"
+          v-model:id-number="idNumber"
+          @update:id-number="warning = ''"
           v-model:repeat="repeat"
           v-model:card="card"
         />

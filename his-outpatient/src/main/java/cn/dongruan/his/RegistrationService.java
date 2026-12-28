@@ -20,11 +20,13 @@ public class RegistrationService {
     private final RegisterMapper visits;
     private final ScheduleMapper schedule;
     private final PatientMapper patients;
+    private final PatientIdentity identity;
     private final SubmissionMapper submissions;
     private final AuditMapper audit;
 
     public RegistrationService(RegisterMapper visits, ScheduleMapper schedule, PatientMapper patients,
-            SubmissionMapper submissions, AuditMapper audit, AppointmentService appointments) {
+            SubmissionMapper submissions, AuditMapper audit, AppointmentService appointments, PatientIdentity identity) {
+        this.identity = identity;
         this.appointments = appointments;
         this.visits = visits;
         this.schedule = schedule;
@@ -87,13 +89,20 @@ public class RegistrationService {
         return draft.cardId();
     }
 
+    String newCardDigest(Actor actor, Registration draft) {
+        if (draft == null || existingCard(actor, draft) != null) return null;
+        check(draft.age() != null, "请检查年龄");
+        return identity.fingerprint(draft.idNumber(), draft.age(), draft.gender());
+    }
+
     // Called with the admission gate held, both at checkout and just before settlement.
-    Doctor registrationQuote(Actor a, Registration r) {
+    Doctor registrationQuote(Actor a, Registration r, String digest) {
         a.require(REG, PATIENT);
         checkDay(r.day());
         Long existing = existingCard(a, r);
         if (existing == null) {
-            required(r.realName(), 30, "姓名");
+            identity.available(digest);
+            PatientIdentity.cardName(r.realName());
             check(r.age() != null && r.age() >= 0 && r.age() <= 120, "请检查年龄");
             check("男".equals(r.gender()) || "女".equals(r.gender()), "请选择性别");
         } else {
@@ -116,7 +125,7 @@ public class RegistrationService {
     }
 
     // Only the payment notification handler may create a paid visit.
-    Ticket admit(Actor a, Registration r, Doctor d) {
+    Ticket admit(Actor a, Registration r, Doctor d, String digest) {
         a.require(REG, PATIENT);
         checkDay(r.day());
         LocalDateTime now = LocalDateTime.now();
@@ -124,7 +133,7 @@ public class RegistrationService {
         Patient p = new Patient();
         Long existing = existingCard(a, r);
         if (existing == null) {
-            p.realName = required(r.realName(), 30, "姓名");
+            p.realName = PatientIdentity.cardName(r.realName());
             check(r.age() != null && r.age() >= 0 && r.age() <= 120, "请检查年龄");
             check("男".equals(r.gender()) || "女".equals(r.gender()), "请选择性别");
             p.gender = r.gender();
@@ -133,6 +142,7 @@ public class RegistrationService {
             pin = String.format(Locale.ROOT, "%08d", random.nextInt(100000000));
             p.pinDigest = PASSWORDS.encode(pin);
             patients.addPatient(p);
+            identity.bind(p.id, digest);
         } else {
             p = found(patients.patient(existing));
         }

@@ -2,6 +2,8 @@
 import ThemeToggle from './ThemeToggle.vue' 
 import { ref, computed, onMounted } from 'vue'
 import { useHis } from '../store'
+import { readIdentity } from '../identity'
+import IdentityNumber from './IdentityNumber.vue'
 import { api, portal, signIn, token } from '../api'
 import PhoneChallenge from './PhoneChallenge.vue'
 import Register from './Register.vue'
@@ -84,7 +86,7 @@ const current = entries.find((i) => i.path === portal)
 const patient = portal === 'patient'
 const mode = ref<'login' | 'phone' | 'register' | 'recover'>('login')
 const phone = ref<InstanceType<typeof PhoneChallenge>>()
-const form = ref({ name: '', gender: '女', age: undefined as number | undefined, confirmed: false })
+const form = ref({ name: '', idNumber: '', confirmed: false })
 const account = ref(''),
   password = ref(''),
   code = ref(''),
@@ -122,6 +124,7 @@ onMounted(async () => {
 function change(m: typeof mode.value) {
   recoveryHint.value = ''
   visiblePassword.value = false
+  form.value = { name: '', idNumber: '', confirmed: false }
   mode.value = m
   error.value = ''
   password.value = ''
@@ -147,8 +150,11 @@ async function submit() {
       await h.refresh()
       openSelection()
     } else {
-      const body = mode.value === 'register' ? form.value : { card: Number(account.value), code: code.value }
+      const id = mode.value === 'register' ? readIdentity(form.value.idNumber, h.today) : null
+      if (id && 'error' in id) throw new Error(id.error)
+      const body = id ? { ...form.value, ...id } : { card: Number(account.value), code: code.value }
       card.value = await api('/account/' + mode.value, { ...body, password: password.value })
+      form.value.idNumber = ''
       account.value = String(card.value!.card)
     }
   } catch (e) {
@@ -228,24 +234,7 @@ async function submit() {
           <label
             >就诊人姓名<input v-model.trim="form.name" required maxlength="30" placeholder="填写模拟姓名"
           /></label>
-          <div class="form-pair">
-            <label
-              >性别<select v-model="form.gender">
-                <option>女</option>
-                <option>男</option>
-              </select></label
-            >
-            <label
-              >年龄<input
-                v-model.number="form.age"
-                inputmode="numeric"
-                type="number"
-                required
-                min="0"
-                max="120"
-                placeholder="周岁"
-            /></label>
-          </div>
+          <IdentityNumber v-model="form.idNumber" @update:model-value="error = ''" />
         </template>
         <label v-else
           >{{ current.name

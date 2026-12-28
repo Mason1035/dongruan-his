@@ -55,7 +55,7 @@ class DemoPhoneTest extends ClinicSupport {
         }
 
         void register() throws Exception {
-            card = post("", "/account/register", Map.of("name", "模拟手机", "age", 22, "gender", "女",
+            card = post("", "/account/register", Map.of("idNumber", testIdentity(22, "女"), "name", "模拟手机", "age", 22, "gender", "女",
                     "password", PASSWORD, "confirmed", true)).path("card").asLong();
             signIn(card);
         }

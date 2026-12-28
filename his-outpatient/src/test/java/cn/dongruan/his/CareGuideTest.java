@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 class CareGuideTest extends ClinicSupport {
     private String patient() throws Exception {
         String pwd = "Guide-" + key();
-        var card = post("", "/account/register", Map.of("name", "模拟就诊人", "age", 32, "gender", "男",
+        var card = post("", "/account/register", Map.of("idNumber", testIdentity(32, "男"), "name", "模拟就诊人", "age", 32, "gender", "男",
                 "password", pwd, "confirmed", true));
         return post("", "/login", Map.of("account", card.path("card").asText(), "password", pwd))
                 .path("token").asText();

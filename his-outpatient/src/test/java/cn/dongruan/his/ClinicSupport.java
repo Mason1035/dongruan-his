@@ -82,9 +82,34 @@ abstract class ClinicSupport {
         return post("", "/login",Map.of("account",account,"password",pass)).path("token").asText();
     }
 
+    // Non-assigned district for isolated tests. Never use a person's real identity.
+    private static final AtomicInteger TEST_CARDS = new AtomicInteger();
+    static String testIdentity(int age, String gender) {
+        int n = TEST_CARDS.incrementAndGet();
+        String stem = "519999" + LocalDate.now().minusYears(age).withDayOfYear(1)
+            .plusDays(n / 499).format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
+            + String.format(java.util.Locale.ROOT, "%03d", 2*(n%499+1) - ("男".equals(gender) ? 1 : 0));
+        return checkedId(stem);
+    }
+
+    static String checkedId(String stem) {
+        int digit = 0;
+        for (char c : stem.toCharArray()) digit = (digit*2 + c-'0')%11;
+        return stem + "10X98765432".charAt(digit*2 % 11);
+    }
+
     Map<String, Object> registration(int doc, LocalDate date) {
         return Map.of("doctorId", doc, "day", date, "gender", "女", "age", 26, "realName", "模拟苏南",
-                "requestKey", key());
+                "idNumber", testIdentity(26, "女"), "requestKey", key());
+    }
+
+    // Limit buckets are keyed by account. Use an actual fresh card instead of sharing the global demo account.
+    String newTestPatient() throws Exception {
+        String pass = "Test-Only-" + key().substring(0, 12);
+        var card = post("", "/account/register", Map.of("name", "教学问答", "age", 26, "gender", "女",
+                "idNumber", testIdentity(26, "女"), "confirmed", true, "password", pass));
+        return post("", "/login", Map.of("account", card.path("card").asText(), "password", pass))
+                .path("token").asText();
     }
 
     String loginPatient(JsonNode ticket) throws Exception {

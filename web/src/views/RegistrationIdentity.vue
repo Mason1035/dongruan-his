@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import IdentityNumber from './IdentityNumber.vue'
+
 const name = defineModel<string>('name', { required: true })
-const gender = defineModel<string>('gender', { required: true })
-const age = defineModel<number | ''>('age', { required: true })
+const idNumber = defineModel<string>('idNumber', { required: true })
 const card = defineModel<string>('card', { required: true })
 const repeat = defineModel<boolean>('repeat', { required: true })
 </script>
@@ -35,17 +36,7 @@ const repeat = defineModel<boolean>('repeat', { required: true })
           autocomplete="off"
           :placeholder="repeat ? '请填写原卡姓名' : '请输入虚构姓名'"
       /></label>
-      <template v-if="!repeat">
-        <label
-          >性别<select v-model="gender">
-            <option>女</option>
-            <option>男</option>
-          </select></label
-        >
-        <label
-          >年龄（岁）<input type="number" min="0" max="120" v-model.number="age" required placeholder="0–120"
-        /></label>
-      </template>
+      <IdentityNumber v-if="!repeat" v-model="idNumber" />
     </div>
     <p class="hint" v-if="repeat">核对卡号与姓名后沿用原就诊卡和取卡码，可查看同卡历史记录。</p>
   </section>
@@ -79,6 +70,13 @@ const repeat = defineModel<boolean>('repeat', { required: true })
 }
 .row-fields.repeat {
   grid-template-columns: 1fr 1fr;
+}
+.row-fields:not(.repeat) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: start;
+}
+@media (max-width: 580px) {
+  .row-fields:not(.repeat) { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 450px) {
   .row-fields.repeat {

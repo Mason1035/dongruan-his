@@ -11,6 +11,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 class PaymentFlowTest extends ClinicSupport {
     @Autowired JdbcTemplate sql;
+    @Autowired PaymentService payments;
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void concurrentMaintenanceCannotDiscardUncommittedCheckout() throws Exception {
+        String reg = role("REG");
+        String path = checkout(reg, signup(registration(2, today.plusDays(1))));
+        pay(reg, path);
+        // A different database connection cannot see this transaction's newly issued session yet.
+        CompletableFuture.runAsync(payments::expire).get(8, TimeUnit.SECONDS);
+        var proof = post(reg, path + "/ticket", Map.of());
+        assertThat(proof.path("code").asText()).hasSize(8);
+    }
 
     @Test
     void aScanHasNoMedicalDataAndOneReceiptAcrossConcurrentCallbacks() throws Exception {

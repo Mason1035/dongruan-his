@@ -3,6 +3,7 @@ package cn.dongruan.his.common;
 import java.time.*;
 import java.util.*;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 public final class Domain {
     private Domain() {}
@@ -151,7 +152,14 @@ public final class Domain {
             int queueNo, String visitState, String department, String room, LocalDateTime calledAt) {}
     public record Registration(
             String realName, String gender, Integer age, int doctorId, LocalDate day, String requestKey,
-            Long cardId, String slot, Integer expectedFee, String expectedDoctor, String expectedDepartment, Long waitId) {}
+            Long cardId, String slot, Integer expectedFee, String expectedDoctor, String expectedDepartment, Long waitId,
+            @JsonProperty(access=JsonProperty.Access.WRITE_ONLY) String idNumber) {
+        public Registration withoutNumber() {
+            return new Registration(realName, gender, age, doctorId, day, requestKey, cardId, slot, expectedFee,
+                    expectedDoctor, expectedDepartment, waitId, null);
+        }
+        @Override public String toString() { return "Registration[redacted]"; }
+    }
     public record Usage(String route, String dose, String frequency, int days) {}
     public record Reading(String name, String value, String unit, String low, String high, String flag) {}
     public record ClinicalDocument(Usage usage, List<Reading> readings, String author, String decision, String reason, String reviewedBy) {}
@@ -165,5 +173,7 @@ public final class Domain {
 
     public record Login(String account, String password) {}
 
-    public record Question(String question, boolean useModel) {}
+    public record Question(String question, boolean useModel, boolean healthConsent) {
+        @Override public String toString() { return "Question[redacted]"; }
+    }
 }

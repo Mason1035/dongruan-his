@@ -26,7 +26,7 @@ class ArrivalConcurrencyTest extends ClinicSupport {
 
     private Ticket book(int doctor) throws Exception {
         var pass = "Sample-" + key();
-        var card = post("", "/account/register", Map.of(
+        var card = post("", "/account/register", Map.of("idNumber", testIdentity(27, "女"),
             "name","到院演练","gender","女","age",27,"password",pass,"confirmed",true));
         var p = post("", "/login", Map.of("account",card.path("card").asText(),"password",pass))
             .path("token").asText();

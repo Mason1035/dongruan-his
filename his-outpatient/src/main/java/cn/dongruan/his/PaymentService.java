@@ -10,6 +10,7 @@ import cn.dongruan.his.common.RegisterMapper;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -32,8 +33,8 @@ public class PaymentService {
     public record Wallet(String suffix, String channel, int amount, String state, long remainingSeconds) {}
     public record Page(List<Trade> rows, boolean hasNext) {}
 
-    private record Context(Access.Session owner, Start request, String capability, LocalDateTime discardAt,
-            AtomicReference<RegistrationService.Ticket> ticket) {}
+    private record Context(Access.Session owner, Start request, String digest, String capability, LocalDateTime discardAt,
+            AtomicReference<RegistrationService.Ticket> ticket, AtomicBoolean committed) {}
 
     private record
             Quote(String label, String method, int amount, Doctor doctor, List<VisitService.Charge> charges, AppointmentService.Exchange exchange) {}
@@ -102,7 +103,7 @@ public class PaymentService {
         return no;
     }
 
-    private Quote quote(Actor a, Start request) {
+    private Quote quote(Actor a, Start request, String digest) {
         if (request.exchange()!=null) {
             if (request.registration()!=null || request.orderId()!=null || request.orderIds()!=null
                     || request.registerId()==null || request.registerId()<=0)
@@ -115,7 +116,7 @@ public class PaymentService {
         if (request.registration() != null) {
             if (request.registerId() != null || request.orderId() != null || request.orderIds() != null)
                 throw new Fault(400, "每张支付单只能对应一笔业务");
-            Doctor doctor = registration.registrationQuote(a, request.registration());
+            Doctor doctor = registration.registrationQuote(a, request.registration(), digest);
             return new Quote("挂号费 · " + doctor.department() + " · " + doctor.name(), "挂号收款", doctor.fee(),
                     doctor, null, null);
         }
@@ -175,6 +176,11 @@ public class PaymentService {
             throw new Fault(400, "暂不支持该模拟支付方式");
         if ("CASH".equals(channel))
             a.require(REG);
+        // Strip the number before checkout retention, including on retries and existing-card payments.
+        String digest = registration.newCardDigest(a, request.registration());
+        if (request.registration() != null)
+            request = new Start(request.requestKey(), channel, request.registration().withoutNumber(),
+                    request.registerId(),request.orderId(),request.orderIds(),request.exchange());
         // Hold the admission gate while opening and settling. The unique key and
         // unique active_order constraint also protect the database boundary.
         submissions.gate();
@@ -187,10 +193,10 @@ public class PaymentService {
             if (parent != null)
                 previous = readTrade(parent, false);
             Context c = owner(session, previous.tradeNo());
-            check(c.request().equals(request), "请求编号已用于其他支付内容，请返回重新选择");
+            check(c.request().equals(request) && Objects.equals(c.digest(), digest), "请求编号已用于其他支付内容，请返回重新选择");
             return view(c, previous);
         }
-        Quote q = quote(a, request);
+        Quote q = quote(a, request, digest);
         check(q.amount() > 0, "项目金额无效");
         var lines = q.charges();
         boolean bundle = lines != null && lines.size() > 1;
@@ -214,12 +220,14 @@ public class PaymentService {
                 payments.group(lineNo, no, item.id);
         }
         Trade t = readTrade(no, false);
-        Context c = new Context(session, request, capability, expiry.plusMinutes(5), new AtomicReference<>());
+        Context c = new Context(session, request, digest, capability, expiry.plusMinutes(5), new AtomicReference<>(), new AtomicBoolean());
         checkouts.put(no, c);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
-                if (status != STATUS_COMMITTED)
+                if (status == STATUS_COMMITTED)
+                    c.committed().set(true);
+                else
                     checkouts.remove(no, c);
             }
         });
@@ -285,7 +293,7 @@ public class PaymentService {
         Quote q;
         try {
             // Another checkout may have used the last quota, or a doctor may have voided this item.
-            q = quote(actor, c.request());
+            q = quote(actor, c.request(), c.digest());
             check(q.amount() == result.amount(), "项目金额已变化，请重新结算");
         } catch (Fault ex) {
             return finish(t, "FAILED", result.gatewayNo(), t.registerId(), ex.getMessage());
@@ -295,7 +303,7 @@ public class PaymentService {
         if (q.doctor() != null || q.exchange()!=null) {
             var ticket = q.exchange()!=null
                     ? new RegistrationService.Ticket(appointments.exchange(actor,q.exchange()),"")
-                    : registration.admit(actor, c.request().registration(), q.doctor());
+                    : registration.admit(actor, c.request().registration(), q.doctor(), c.digest());
             id = ticket.visit().id;
             c.ticket().set(ticket);
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -366,6 +374,9 @@ public class PaymentService {
         LocalDateTime time = now();
         payments.expire(time);
         checkouts.forEach((no, c) -> {
+            // The maintenance connection cannot see a session created in an open transaction.
+            if (!c.committed().get())
+                return;
             if (c.discardAt().isBefore(time))
                 checkouts.remove(no, c);
             else if (!access.active(c.owner()))

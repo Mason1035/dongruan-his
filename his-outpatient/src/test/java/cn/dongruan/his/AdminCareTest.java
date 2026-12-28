@@ -10,7 +10,7 @@ class AdminCareTest extends ClinicSupport {
     @Test
     void reissueBindsTheOriginalCardAndRevokesAllDelegates() throws Exception {
         var fresh = post("", "/account/register",
-                Map.of("name", "补卡测试", "age", 31, "gender", "男", "password", "Before-1900", "confirmed",
+                Map.of("idNumber", testIdentity(31, "男"), "name", "补卡测试", "age", 31, "gender", "男", "password", "Before-1900", "confirmed",
                         true));
         long id = fresh.path("card").asLong();
         var old = Map.of("account", "" + id, "password", "Before-1900");

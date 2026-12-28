@@ -12,6 +12,7 @@ export interface Registration {
   doctorId: number
   day: string
   realName: string
+  idNumber?: string
   age: number
   gender: string
 }

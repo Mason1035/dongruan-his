@@ -1,3 +1,4 @@
+import { checkDigit } from '../identity'
 import { reactive } from 'vue'
 import { api } from '../api'
 import { roles, requestKey, kinds } from '../utils'
@@ -14,6 +15,9 @@ function newCase(day: string) {
   let closed = false,
     id = 0
   const suffix = requestKey().slice(-5)
+  // Deliberately non-issued area 5199xx, reserved for the local teaching exercise.
+  const sample = '5199' + (10 + Math.floor(Math.random() * 90)) + (Number(day.slice(0, 4)) - 26)
+    + '0101' + String((1 + Math.floor(Math.random() * 499)) * 2).padStart(3, '0')
   const instruction = '课堂演练 ' + suffix
   const visit = () => '/visits/' + id
   const lines = new Map<Kind, number>()
@@ -36,6 +40,7 @@ function newCase(day: string) {
       : {
           registration: {
             realName: '演练' + suffix,
+            idNumber: sample + checkDigit(sample),
             gender: '女',
             age: 26,
             doctorId: 2,
