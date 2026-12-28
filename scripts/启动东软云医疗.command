@@ -23,9 +23,12 @@ probe() {
   curl --noproxy '*' -fsS --max-time 2 "$URL/api/hello" 2>/dev/null
 }
 healthy() {
-  local info
+  local info week
   info="$(probe)" || return 1
-  [[ "$info" == *'"application":"dongruan-his"'* && "$info" == *'"version":"4.1.0"'* && "$info" == *'"demo":true'* ]]
+  [[ "$info" == *'"application":"dongruan-his"'* && "$info" == *'"version":"4.1.0"'* && "$info" == *'"demo":true'* ]] || return 1
+  # The sample doctors and login accounts become visible in the same startup transaction.
+  week="$(curl --noproxy '*' -fsS --max-time 4 "$URL/api/appointments/week" 2>/dev/null)" || return 1
+  [[ "$week" == *'"doctors":[{'* ]]
 }
 launch_page() {
   printf '\n三端入口 %s/\n' "$URL"
