@@ -24,3 +24,9 @@ The simulated checkout uses QRCode for JavaScript by Kazuhiko Arase (MIT),
 from the qrcode-terminal 0.12.0 distribution. Its module exports were adapted
 to ES modules. Notices are provided in web/public/qrcode-license.txt and in
 the bundled web resources. This project has no connection to a payment provider.
+
+The campus photograph in web/public/sctcm-campus.jpg comes from the official
+website of the Hospital of Chengdu University of Traditional Chinese Medicine.
+Source: https://www.sctcm120.cn/images/tupian3.jpg
+The photograph remains subject to the rights of its original owner. Its use
+in this teaching project does not imply endorsement by the hospital.
