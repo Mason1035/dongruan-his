@@ -14,7 +14,7 @@
 
 从患者手机挂号到药房发药，跟着**同一张就诊单**看清一次门诊怎样跨岗位流转。患者在手机上查看下一步，护士和医生在工作台接力，检查、检验、收费与药房各自处理经授权的业务。管理人员可以回查每一步的状态、费用和经办记录。
 
-[下载本机演示版](https://github.com/Mason1035/dongruan-his/releases/download/v4.0.0/dongruan-his-4.0.0.zip) · [五分钟演示](答辩演示卡.md) · [项目合订本](docs/东软云医疗实训文档合订本.pdf) · [需求矩阵](docs/需求追踪矩阵.xlsx) · [部署指南](deploy/README.md)
+[下载本机演示版](https://github.com/Mason1035/dongruan-his/releases/download/v4.0.0/dongruan-his-4.0.0.zip) · [五分钟演示](答辩演示卡.md) · [项目合订本](docs/东软云医疗实训文档合订本.pdf) · [需求矩阵](docs/需求追踪矩阵.xlsx) · [部署指南](deploy/README.md) · [域名与 IP 双入口](deploy/HTTPS.md)
 
 > 本项目用于课程实训。患者、医护身份和诊疗记录均为模拟数据，缴费、退款及发药只在演示系统内生效。请勿接入真实患者信息，或用于临床诊疗和实际结算。
 

@@ -84,6 +84,8 @@ ssh -N -L 127.0.0.1:18092:127.0.0.1:8092 user@your-server
 
 ## 4　配置 HTTPS 展示地址
 
+首次申请证书或需要同时保留公网 IP 时，先看[域名与公网 IP 的 HTTPS 部署和续期](HTTPS.md)。以下步骤适用于已有证书、已满足当地上线要求的站点。
+
 将域名解析到服务器，先准备好该域名的证书和私钥。在 `dongruan-his.nginx.conf` 中替换所有 `demo.example.org` 并核对两条证书路径。配置需要放在 Nginx 的 `http` 上下文内，示例采用独立域名根路径。检查没有同名站点或冲突的限流区。模板把 HTTP 跳转至 HTTPS，代理到本机 8092，限制登录频率并封锁快捷体验路径。
 
 ```sh
@@ -101,7 +103,7 @@ bash check.sh https://你的域名
 | 入口 | 工号 | 初始口令变量 |
 | --- | --- | --- |
 | /admin | ROOT、M001 | HIS_ADMIN_PASSWORD、HIS_M001_PASSWORD |
-| /workbench | R001、D001 至 D008 | HIS_R001_PASSWORD、HIS_D001_PASSWORD 至 HIS_D008_PASSWORD |
+| /workbench | R001、N001、D001 至 D008 | HIS_R001_PASSWORD、HIS_N001_PASSWORD、HIS_D001_PASSWORD 至 HIS_D008_PASSWORD |
 | /workbench | C001、C002、L001、T001、P001 | HIS_C001_PASSWORD、HIS_C002_PASSWORD、HIS_L001_PASSWORD、HIS_T001_PASSWORD、HIS_P001_PASSWORD |
 | /patient | 患者就诊卡 | 自助建卡设置密码或初诊建卡领取八位取卡码 |
 
