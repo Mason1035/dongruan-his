@@ -6,15 +6,15 @@
 | 日期 | 2026 年 12 月 28 日 |
 | 组长 | 何宇轩 |
 | 组员 | 吴江、何睿、贾钧翔、张艺楷、邸鑫业 |
-| 版本 | 4.0.0 |
+| 版本 | 4.1.0 |
 
 <div style="break-after:page;page-break-after:always"></div>
 
-# 东软云医院管理系统 · HIS 4.0
+# 东软云医院管理系统 · HIS 4.1
 
 从患者手机挂号到药房发药，跟着**同一张就诊单**看清一次门诊怎样跨岗位流转。患者在手机上查看下一步，护士和医生在工作台接力，检查、检验、收费与药房各自处理经授权的业务。管理人员可以回查每一步的状态、费用和经办记录。
 
-[下载本机演示版](https://github.com/Mason1035/dongruan-his/releases/download/v4.0.0/dongruan-his-4.0.0.zip) · [五分钟演示](答辩演示卡.md) · [项目合订本](docs/东软云医疗实训文档合订本.pdf) · [需求矩阵](docs/需求追踪矩阵.xlsx) · [部署指南](deploy/README.md) · [域名与 IP 双入口](deploy/HTTPS.md) · [源码导航](#工程和教学约束)
+[下载 4.0.0 历史演示版](https://github.com/Mason1035/dongruan-his/releases/download/v4.0.0/dongruan-his-4.0.0.zip) · [五分钟演示](答辩演示卡.md) · [项目合订本](docs/东软云医疗实训文档合订本.pdf) · [需求矩阵](docs/需求追踪矩阵.xlsx) · [部署指南](deploy/README.md) · [域名与 IP 双入口](deploy/HTTPS.md) · [源码导航](#工程和教学约束)
 
 > 本项目用于课程实训。患者、医护身份和诊疗记录均为模拟数据，缴费、退款及发药只在演示系统内生效。请勿接入真实患者信息，或用于临床诊疗和实际结算。
 
@@ -40,7 +40,7 @@
 
 ## 快速开始
 
-**只体验服务**　安装 JDK 17，下载并完整解压[本机演示版](https://github.com/Mason1035/dongruan-his/releases/download/v4.0.0/dongruan-his-4.0.0.zip)。在解压目录中，macOS 运行 `启动东软云医疗.command`，Windows 运行 `启动东软云医疗.cmd`。其他系统可在程序目录运行下列命令。
+**只体验服务**　安装 JDK 17，下载并完整解压[4.0.0 历史演示版](https://github.com/Mason1035/dongruan-his/releases/download/v4.0.0/dongruan-his-4.0.0.zip)。在解压目录中，macOS 运行 `启动东软云医疗.command`，Windows 运行 `启动东软云医疗.cmd`。其他系统可在程序目录运行下列命令。
 
 ```sh
 java -jar dongruan-his.jar --spring.profiles.active=local --server.address=127.0.0.1 --server.port=8096 --his.sample=true
@@ -82,7 +82,7 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 
 修改前端时在 web 目录使用 `HIS_API=http://127.0.0.1:8096 npm run dev`。本机 local 仅绑定回环地址，重启重建 H2 样例库。请勿把内置演示凭据、临时库、截图中的授权码用在真实环境。
 
-[浏览器回归](e2e/README.md)使用本机独立样例库，会建卡、改排班、模拟收费和发药。版本为 4.0.0，最高迁移为 4.0.7。升级旧库前阅读[部署手册](deploy/README.md)，不同环境的验证范围见[门诊流程与验收](门诊流程与验收.md)。
+[浏览器回归](e2e/README.md)使用本机独立样例库，会建卡、改排班、模拟收费和发药。版本为 4.1.0，最高迁移为 4.1.0。升级旧库前阅读[部署手册](deploy/README.md)，不同环境的验证范围见[门诊流程与验收](门诊流程与验收.md)。
 
 ## 文档与验收
 
@@ -119,9 +119,18 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 | [docs](docs/README.md) | 按课程分册查需求、设计、测试和系统图 |
 | [文档规范](文档规范/README.md) | 第三组封面信息、Word 模板与不同文件格式的排版示例 |
 
-按项目要求升级 JDK 17、Spring Boot 3 和 Vue 3。保留 Maven 三模块与 19 个原生 MyBatis Mapper，身份与部分运营查询使用 JdbcTemplate。MySQL 使用逻辑关联，原有 15 张业务表扩展为 72 张。2.0 增加账号、授权、审计、知识库、服务设置、已读位置、分时预约、合并支付与医嘱附页。2.1 增加登录会话、药品批次及流水、临床模板、半天限额、现场号归属和目录停用记录。3.0 系列新增 15 张表，覆盖预约、凭证、临床、采购、交班、服务文档与助手配置。3.0.8 增加独立的诊前自述表。4.0 在原有 48 张表上增加 24 张业务表，保留原就诊号和收款流水。Flyway 升级库另有一张迁移记录表。药房与门诊共享事务和进程。三个入口分别有登录、布局、导航和授权边界，前端共用一份构建产物。
+按项目要求升级 JDK 17、Spring Boot 3 和 Vue 3。保留 Maven 三模块与 19 个原生 MyBatis Mapper，身份与部分运营查询使用 JdbcTemplate。MySQL 从 15 张业务表扩展为 73 张。2.0 增加账号、授权、审计、知识库、服务设置、已读位置、分时预约、合并支付与医嘱附页。2.1 增加登录会话、药品批次及流水、临床模板、半天限额、现场号归属和目录停用记录。3.0 系列新增 15 张表，覆盖预约、凭证、临床、采购、交班、服务文档与助手配置。3.0.8 增加独立的诊前自述表。4.0 在原有 48 张表上增加 24 张业务表，保留原就诊号和收款流水。4.1 增加一张关联就诊卡的防重表。Flyway 升级库另有一张迁移记录表。药房与门诊共享事务和进程。三个入口分别有登录、布局、导航和授权边界，前端共用一份构建产物。
 
 框架起点和部分字典、映射来自 [ForestWords/NEUCloud-Healthcare](https://github.com/ForestWords/NEUCloud-Healthcare)（Apache-2.0）。改造范围及许可保留在 [NOTICE](NOTICE) 和 [LICENSE](LICENSE)。
+
+## 4.1 建卡、咨询和药房验收
+
+| 入口 | 操作与边界 |
+| --- | --- |
+| 患者服务 → 自助建卡 | 用虚构的 18 位身份证号，核对自动带出的性别和周岁。窗口初诊采用相同校验。系统校验号码规则，无法核实真实身份。只保存带密钥的防重摘要。旧卡仍可登录。 |
+| 患者服务 → 智能导诊 → 云医助手 | 可以直接描述不适。匹配到已发布的健康知识时展示院内依据，未命中且启用模型时可单次同意发送问题。急症优先提示求助，个人报告与用药请找医生或药师。 |
+| ROOT → 云医助手配置 → 知识文档 | 用「批量导入」粘贴文本或选取 TXT、Markdown 文件。预览后存草稿或审核发布。导入内容默认只参与本地检索，不训练模型。 |
+| 药房 → 药库管理 | 创建采购单后直接由获授权的药房人员验收或作废。验收前不增加库存。处方审方、调配、复核和发药流程保持不变。 |
 
 ## 4.0 门诊联动
 
@@ -216,7 +225,7 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 
 默认用公开排班和本地操作手册答复。在线查号与挂号页面使用相同的时段计算。导诊只提示服务地点和科室目录，所有挂号、诊疗与收款动作仍由用户在对应页面确认。系统按标题、关键词和正文分段检索，显示命中来源、段落及服务文档版本。首次安装含 61 篇可维护的本地文档。患者可按六个阶段选择 41 个常见问题。询问「我现在该去哪」时，手机根据当前就诊卡和所选就诊记录显示下一步，切换就诊记录会清空当前对话。没有配置密钥时保留全部本地查询。
 
-超级管理员 ROOT 可在「综合管理 → 云医助手配置」录入知识、试问、审批外部整理，设置模型和检索条数。运营工号只能维护原有本地导诊内容。患者选择外部整理且首条依据获准时，服务器才会把获准的手册片段交给 DeepSeek。外发请求中不拼接患者提问、账号或业务记录。连接异常或内容未通过校验时回到本地依据。具体用法见[演示指南第 8 节](演示指南.md)及[部署手册](deploy/README.md)。
+ROOT 可在「管理中心 → 云医助手配置」管理文档、模型和检索条数。运营工号只能维护原有本地导诊内容。办事问题仅在用户选择整理且首条依据获准时，向 DeepSeek 提交获准片段。健康问答须由患者逐条确认才会发送该条问题，不附带账户、就诊记录或其他聊天内容。请仅输入教学用的虚构情况，不要输入真实个人资料。
 
 全程请使用虚构身份。未连接真实医保、实名验证、短信、支付渠道、医疗设备或临床系统。所有金额、药品和结果仅为教学示例。
 
@@ -240,10 +249,10 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 - 使用 Ctrl 或 ⌘ 加 K 查找可见患者或模块，加 / 定位菜单。拖动分栏或用方向键调节宽度，双击复位。
 - 工作标签可固定、关闭其他和恢复最近关闭。工作台设置提供舒适和紧凑密度。表格中的勾选只用于汇总、筛选或库存名单导出。
 - 按权限进入管理中心后维护排班、科室、项目和账号。高风险操作按原有规则二次确认。
-- 运行包使用 4.0.0。升级前备份并阅读[迁移步骤](deploy/README.md)，已有账号库在升级后单独开通护士工号。
+- 当前源码为 4.1.0，原 4.0.0 下载包仅供历史版本复现。升级前备份并阅读[迁移步骤](deploy/README.md)，已有账号库在升级后单独开通护士工号。
 
 ## 界面参考与来源
 
 医生工作区参考 [OpenMRS](https://openmrs.org/product/) 的患者信息层次、[Bahmni](https://www.bahmni.org/screenshots) 的分屏交互和 [Epic 培训材料](https://siumed.edu/sites/default/files/2021-08/EPIC%20Info-Inpatient%20Student%20Training%20Exercise%20Booklet.pdf) 的患者身份展示。日历、筛选与错误定位分别参考 [OpenEMR](https://www.open-emr.org/wiki/index.php/OpenEMR_7_Calendar)、[Odoo](https://www.odoo.com/documentation/19.0/zh_CN/applications/essentials/search.html) 和 [NHS](https://service-manual.nhs.uk/design-system/components/error-summary)。移动流程参考 [MyChart](https://www.mychart.org/l/en-us/features/schedule/)、[Mayo Clinic](https://www.mayoclinic.org/apps/mayo-clinic) 和 [NHS App](https://digital.nhs.uk/services/nhs-app/toolkit/step-by-step-guide)。
 
-服务大厅、患者登录、医护登录及管理中心均采用[成都中医药大学附属医院（四川省中医院）官网院景实拍](https://www.sctcm120.cn/images/tupian3.jpg)，仅作为教学项目背景。图像权利归原权利人。项目使用东软云医疗标识，演示地点、医生与就诊数据均为虚构，与照片中机构的医疗服务无关。对外再发布时须确认素材使用权限。
+ROOT 登录后的管理工作区使用纯色背景。服务大厅、患者登录、医护登录、管理登录及运营管理工作区采用[成都中医药大学附属医院（四川省中医院）官网院景实拍](https://www.sctcm120.cn/images/tupian3.jpg)，仅作为教学项目背景。图像权利归原权利人。项目使用东软云医疗标识，演示地点、医生与就诊数据均为虚构，与照片中机构的医疗服务无关。对外再发布时须确认素材使用权限。
