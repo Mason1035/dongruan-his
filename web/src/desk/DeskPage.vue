@@ -17,7 +17,6 @@ const FollowUp = defineAsyncComponent(()=>import('../views/clinical/FollowUp.vue
 const CriticalList = defineAsyncComponent(()=>import('../views/clinical/CriticalList.vue'))
 const Triage = defineAsyncComponent(() => import('../views/nursing/Triage.vue'))
 const MedicinePrices = defineAsyncComponent(() => import('../views/stock/MedicinePrices.vue'))
-const PurchaseApprovals = defineAsyncComponent(() => import('../views/stock/PurchaseApprovals.vue'))
 const AdminConsole = defineAsyncComponent(() => import('../views/AdminConsole.vue'))
 const Clinic = defineAsyncComponent(() => import('../views/Clinic.vue'))
 const Guide = defineAsyncComponent(() => import('../views/Guide.vue'))
@@ -53,7 +52,6 @@ function register(){ h.openRegistration(0, h.day<h.today ? h.today : h.day) }
     <ExperienceBoard v-else-if="page.key==='experience'"/>
     <Triage v-else-if="page.key==='triage'" :jump="jump" @consumed="emit('consumed')"/>
     <MedicinePrices v-else-if="page.key==='pricing'"/>
-    <PurchaseApprovals v-else-if="page.key==='approvals'" />
     <Overview v-else-if="page.key==='home'" @register="register"/>
     <Queue v-else-if="page.key==='queue'" />
     <Clinic :jump="jump" @consumed="emit('consumed')" v-else-if="page.key==='clinic'" />

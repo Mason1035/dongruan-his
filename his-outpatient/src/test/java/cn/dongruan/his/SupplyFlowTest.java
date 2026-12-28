@@ -48,11 +48,6 @@ class SupplyFlowTest extends ClinicSupport {
         return get(actor, PURCHASES + "?q=" + delivery).at("/rows/0");
     }
 
-    void approve(long id) throws Exception {
-        String manager = role("M001");
-        post(manager, "/stock/approvals/" + id, Map.of("requestKey", key(), "decision", "APPROVED", "reason", "复核测试"));
-    }
-
     @Test
     @org.springframework.transaction.annotation.Transactional
     void firstInboundRequiresAnIdentifiedBatchAndBalancedStock() throws Exception {
@@ -69,7 +64,6 @@ class SupplyFlowTest extends ClinicSupport {
         assertThat(get(ph,route+"/batches").at("/0/quantity").asInt()).isEqualTo(3);
         long supplier=post(ph,SUPPLIERS,supplierForm(code(),0,true)).asLong();
         long id=post(ph,PURCHASES,order(supplier,code(),List.of(line(purchasing,code(),3,today.plusYears(1))))).asLong();
-        approve(id);
         post(ph,PURCHASES+"/"+id+"/receive",Map.of("requestKey",key()));
         assertThat(get(ph,"/stock/"+purchasing+"/batches").at("/0/quantity").asInt()).isEqualTo(3);
         var change=new HashMap<String,Object>(incoming);
@@ -79,29 +73,22 @@ class SupplyFlowTest extends ClinicSupport {
     }
 
     @Test
-    void approvalIsIndependentAndCantBypassReceiptOrRejectTwice() throws Exception {
-        String ph = role("PHARMACY"), m = role("M001"), root = role("ADMIN");
-        String delivery = code();
+    void pharmacyReceivesDirectlyButOtherRolesCannotAndRetiredEndpointsAreGone() throws Exception {
+        String ph = role("PHARMACY"), manager = role("M001"), delivery = code();
         long supplier = post(ph, SUPPLIERS, supplierForm(code(), 0, true)).asLong();
-        int id = drug(ph, 1);
-        long po = post(ph, PURCHASES, order(supplier, delivery, List.of(line(id,code(),2,today)))).asLong();
-        String list = "/stock/approvals?q=" + delivery, dec = "/stock/approvals/" + po;
-        String receive = PURCHASES + "/" + po + "/receive";
-        expect(ph, "GET", list, null, 403);
-        expect(role("REG"), "GET", list, null, 403);
-        assertThat(get(m,list).at("/rows/0/id").asLong()).isEqualTo(po);
-        var decline = Map.of("requestKey",key(),"decision","DECLINED","reason","规格有误");
-        expect(ph, "POST", receive, Map.of("requestKey",key()),409);
-        expect(ph, "POST", dec, decline,403);
-        expect(m, "POST", dec, Map.of("requestKey",key(),"decision","APPROVED"),400);
-        post(m, dec, decline);
-        assertThat(get(m,list + "&state=DECLINED").at("/rows/0/approvalReason").asText()).isEqualTo("规格有误");
-        assertThat(filtered(ph,delivery).path("state").asText()).isEqualTo("CANCELLED");
-        expect(m,"POST",dec,Map.of("requestKey",key(),"decision","APPROVED","reason","重复审批"),409);
-        expect(ph, "POST", receive, Map.of("requestKey",key()),409);
-        long own = post(root, PURCHASES, order(supplier, code(), List.of(line(id,code(),2,today)))).asLong();
-        expect(root,"POST","/stock/approvals/"+own,Map.of("requestKey",key(),"decision","APPROVED","reason","自审"),409);
-        conserved(id,1);
+        int product = drug(ph, 1);
+        long id = post(ph, PURCHASES, order(supplier, delivery, List.of(line(product,code(),2,today)))).asLong();
+        assertThat(filtered(ph, delivery).has("approvalDecision")).isFalse();
+        expect(manager, "GET", "/stock/approvals", null, 404);
+        expect(manager, "POST", "/stock/approvals/" + id, Map.of(), 404);
+        String receive = PURCHASES + "/" + id + "/receive";
+        expect(manager, "POST", receive, Map.of("requestKey",key()),403);
+        expect(role("REG"), "POST", receive, Map.of("requestKey",key()),403);
+        conserved(product,1);
+        post(ph, receive, Map.of("requestKey",key()));
+        assertThat(filtered(ph,delivery).path("state").asText()).isEqualTo("RECEIVED");
+        expect(ph,"POST",receive,Map.of("requestKey",key()),409);
+        conserved(product,3);
     }
 
     String paid(String reg, String doctor, int id) throws Exception {
@@ -187,7 +174,6 @@ class SupplyFlowTest extends ClinicSupport {
         assertThat(pending.at("/lines/0/movementId").isNull()).isTrue();
         conserved(id, 3);
         assertThat(get(pharm, stock + "/batches")).hasSize(1);
-        approve(purchase);
         String receive = PURCHASES + "/" + purchase + "/receive";
         var confirmation = Map.of("requestKey", key());
         post(pharm, receive, confirmation);
@@ -276,7 +262,6 @@ class SupplyFlowTest extends ClinicSupport {
         var first = line(id, batch, 5, today);
         expect(pharm, "POST", PURCHASES, order(supplier, delivery, List.of(first, first)), 409);
         long purchase = post(pharm, PURCHASES, order(supplier, delivery, List.of(first, line(another, conflict, 2, today)))).asLong();
-        approve(purchase);
         post(pharm, "/stock/" + another, Map.of("delta", 1, "batchCode", conflict, "expirationDate",
                 today.plusDays(3), "reason", "另一批先到", "requestKey", key()));
         expect(pharm, "POST", PURCHASES + "/" + purchase + "/receive", Map.of("requestKey", key()), 409);
@@ -294,7 +279,6 @@ class SupplyFlowTest extends ClinicSupport {
         long supplier = post(pharm, SUPPLIERS, supplierForm(code(), 0, true)).asLong();
         int id = drug(pharm, 3);
         long purchase = post(pharm, PURCHASES, order(supplier, code(), List.of(line(id, code(), 7, today)))).asLong();
-        approve(purchase);
         String receive = PURCHASES + "/" + purchase + "/receive";
         var workers = Executors.newFixedThreadPool(2);
         var gate = new CountDownLatch(1);

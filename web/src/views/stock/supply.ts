@@ -29,17 +29,8 @@ export interface Line extends Product {
   unitCostFen: number
   movementId: number | null
 }
-export const states = { PENDING: '待处理', RECEIVED: '已入库', CANCELLED: '已作废' }
-export function purchaseState(p: Purchase) {
-  if (p.approvalDecision === 'DECLINED') return '已驳回'
-  if (p.state !== 'PENDING') return states[p.state]
-  return p.approvalDecision === 'APPROVED' ? '待验收' : '待审批'
-}
+export const states = { PENDING: '待验收', RECEIVED: '已入库', CANCELLED: '已作废' }
 export interface Purchase {
-  approvalDecision: 'APPROVED' | 'DECLINED' | null
-  approvalReason: string | null
-  approvedBy: string | null
-  approvedAt: string | null
   id: number
   supplierId: number
   supplierName: string

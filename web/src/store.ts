@@ -384,7 +384,6 @@ export const nav: Nav[] = [
   { key: 'machines', label: '检查设备排班', icon:'CalendarDays', roles: ['CHECK'], group: '门诊业务' },
   { key:'pricing', label:'药品调价', icon:'ReceiptText', roles:['MANAGER'], group:'运营管理' },
   { key:'experience', label:'就诊评价与出诊介绍', icon:'Star', roles:['MANAGER'], group:'运营管理' },
-  { key: 'approvals', label: '采购审批', icon: 'ClipboardList', roles: ['MANAGER'], group: '运营管理' },
   { key: 'operations', label: '运营中心', icon: 'LayoutDashboard', roles: ['MANAGER'], group: '综合管理' },
   { key: 'insights', label: '运营大屏', icon: 'Activity', roles: ['MANAGER'], group: '综合管理' },
   { key:'governance', label:'权限与系统运行', icon:'ShieldCheck', roles:[], group:'管理工具' },

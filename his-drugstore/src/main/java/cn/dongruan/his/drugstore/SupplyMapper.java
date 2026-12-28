@@ -11,8 +11,7 @@ public interface SupplyMapper {
             int revision, String updatedBy, LocalDateTime updatedAt) {}
     record Purchase(long id, long supplierId, String supplierCode, String supplierName, String deliveryNo,
             String state, String remark, String createdBy, LocalDateTime createdAt, String finishedBy,
-            LocalDateTime finishedAt, String cancelReason, String approvalDecision, String approvalReason,
-            String approvedBy, LocalDateTime approvedAt) {}
+            LocalDateTime finishedAt, String cancelReason) {}
     record Line(long purchaseId, int lineNo, int drugId, String code, String name, String spec, String unit,
             String batchCode, LocalDate expiresOn, int quantity, int unitCostFen, Long movementId) {}
     record Count(long id, int drugId, String code, String name, String spec, String unit, long batchId,
@@ -72,13 +71,11 @@ public interface SupplyMapper {
 
     String PURCHASES = """
         SELECT p.id,p.supplier_id,p.supplier_code,p.supplier_name,p.delivery_no,p.purchase_state,p.remark,
-          p.created_by,p.created_at,p.finished_by,p.finished_at,p.cancel_reason,
-          a.decision,a.reason,a.actor,a.reviewed_at
+          p.created_by,p.created_at,p.finished_by,p.finished_at,p.cancel_reason
         """;
-    String PURCHASE_FROM = " FROM drug_purchase p LEFT JOIN drug_purchase_review a ON a.purchase_id=p.id ";
+    String PURCHASE_FROM = " FROM drug_purchase p ";
     String FILTER = PURCHASE_FROM + """
-        WHERE (#{state}='' OR p.purchase_state=#{state} OR a.decision=#{state}
-               OR (#{state}='AWAITING' AND p.purchase_state='PENDING' AND a.purchase_id IS NULL))
+        WHERE (#{state}='' OR p.purchase_state=#{state})
           AND (#{term}='' 
           OR LOCATE(#{term},UPPER(p.supplier_code))>0 OR LOCATE(#{term},UPPER(p.supplier_name))>0
           OR LOCATE(#{term},p.delivery_no)>0 OR EXISTS (
@@ -86,12 +83,6 @@ public interface SupplyMapper {
             WHERE l.purchase_id=p.id AND (LOCATE(#{term},l.batch_code)>0
               OR LOCATE(#{term},UPPER(d.drug_code))>0 OR LOCATE(#{term},UPPER(d.drug_name))>0)))
         """;
-    @Insert("""
-        INSERT INTO drug_purchase_review(purchase_id,decision,reason,actor,reviewed_at)
-        VALUES(#{id},#{decision},#{reason},#{actor},#{now})
-        """)
-    void decide(long id, String decision, String reason, String actor, LocalDateTime now);
-
     @Select(PURCHASES + PURCHASE_FROM + " WHERE p.id=#{id} FOR UPDATE")
     Purchase lockPurchase(long id);
     @Select(PURCHASES + FILTER + " ORDER BY p.id DESC LIMIT #{size} OFFSET #{offset}")

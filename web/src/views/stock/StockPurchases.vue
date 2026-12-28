@@ -5,7 +5,7 @@ import { money } from '../../utils'
 import { stamp } from '../../payments'
 import { useRecords } from '../../records'
 import ListPager from '../ListPager.vue'
-import { states, purchaseState, useStockPage, type Purchase, type Supplier } from './supply'
+import { states, useStockPage, type Purchase, type Supplier } from './supply'
 import StockPurchaseForm from './StockPurchaseForm.vue'
 import StockReceipt from './StockReceipt.vue'
 
@@ -105,13 +105,13 @@ function saved() {
           </td>
           <td class="cell-status">
             <span class="tag" :class="{ green: p.state === 'RECEIVED', orange: p.state === 'PENDING' }">{{
-              purchaseState(p)
+              states[p.state]
             }}</span>
           </td>
           <td class="cell-actions">
             <div class="actions">
               <button class="link" @click="selected = p">
-                {{ p.state === 'PENDING' && p.approvalDecision === 'APPROVED' ? '验收入库' : '查看详情' }}
+                {{ p.state === 'PENDING' ? '验收入库' : '查看详情' }}
               </button>
             </div>
           </td>

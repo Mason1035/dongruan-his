@@ -19,7 +19,6 @@ public class ClinicPolicy {
         new Rule("SCHEDULE","调整出诊限额",MANAGER),
         new Rule("CLOSURE","临时停诊与复诊",MANAGER),
         new Rule("PRICE","调整药品单价",MANAGER),
-        new Rule("PURCHASE_REVIEW","审批采购申请",MANAGER),
         new Rule("PROFILE","维护出诊介绍",MANAGER),
         new Rule("REFUND","窗口项目退费",REG),
         new Rule("TRIAGE_SKIP","分诊台过号重排",NURSE),

@@ -4,7 +4,7 @@ import { ElDialog } from 'element-plus'
 import { useHis } from '../../store'
 import { csv, money, requestKey } from '../../utils'
 import { stamp } from '../../payments'
-import { purchaseState, type Purchase } from './supply'
+import { states, type Purchase } from './supply'
 
 const props = defineProps<{ order: Purchase; active: boolean }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
@@ -16,7 +16,6 @@ const receiveKey = requestKey(),
   cancelKey = requestKey()
 const pending = computed(() => props.order.state === 'PENDING')
 const issue = computed(() => {
-  if (props.order.approvalDecision !== 'APPROVED') return '请由运营管理员在「采购审批」核对批准后再验收。'
   if (!props.active) return '供应商已停用或暂不可用，请核对供应商档案。'
   if (!props.order.lines.length) return '未找到有效明细，无法入库。'
   if (props.order.lines.some((l) => l.expiresOn < h.today)) return '采购单含已过期的批次，不能验收入库。'
@@ -60,7 +59,7 @@ function download() {
       p.deliveryNo,
       p.supplierCode,
       p.supplierName,
-      purchaseState(p),
+      states[p.state],
       l.code,
       l.name,
       l.spec,
@@ -87,7 +86,7 @@ function download() {
       <div class="headline">
         <div>
           <b>{{ order.supplierName }}</b> · {{ order.supplierCode }}
-          <p>送货单号 {{ order.deliveryNo }}　{{ purchaseState(order) }}</p>
+          <p>送货单号 {{ order.deliveryNo }}　{{ states[order.state] }}</p>
         </div>
         <button class="link" type="button" @click="download"><I name="Download" :size="15" />导出明细</button>
       </div>
@@ -112,7 +111,6 @@ function download() {
       </div>
       <div class="muted">
         <p>制单　{{ order.createdBy }}　{{ stamp(order.createdAt) }}</p>
-        <p v-if="order.approvedBy">审批　{{ order.approvedBy }} · {{ order.approvedAt ? stamp(order.approvedAt) : '' }} · {{ order.approvalReason }}</p>
         <p v-if="order.remark">备注　{{ order.remark }}</p>
         <p v-if="order.finishedAt">
           {{ order.state === 'RECEIVED' ? '验收' : '作废' }}　{{ order.finishedBy }}　{{

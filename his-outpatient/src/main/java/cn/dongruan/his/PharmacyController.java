@@ -60,7 +60,7 @@ public class PharmacyController {
         return ok(id);
     }
 
-    @PostMapping("/stock/{id}")
+    @PostMapping("/stock/{id:[0-9]+}")
     RestBean<Object> change(@PathVariable int id, @RequestBody StockChange c) {
         pharmacy.adjust(permitted("STOCK_ADJUST"), id, c);
         return ok(id);
@@ -96,19 +96,6 @@ public class PharmacyController {
     @PostMapping("/stock/purchases")
     public RestBean<Long> purchase(@RequestBody Supply.PurchaseForm form) {
         return new RestBean<>(supply.purchase(permitted("PURCHASE"), form));
-    }
-
-    @GetMapping("/stock/approvals")
-    public RestBean<Supply.Page<Supply.Order>> approvals(@RequestParam(defaultValue = "AWAITING") String state,
-            @RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "12") int size) {
-        return new RestBean<>(supply.approvals(actor(), state, q, page, size));
-    }
-
-    @PostMapping("/stock/approvals/{id}")
-    public RestBean<Long> decide(@PathVariable long id, @RequestBody Supply.Review review) {
-        supply.decide(permitted("PURCHASE_REVIEW"), id, review);
-        return new RestBean<>(id);
     }
 
     @PostMapping("/stock/purchases/{id}/receive")

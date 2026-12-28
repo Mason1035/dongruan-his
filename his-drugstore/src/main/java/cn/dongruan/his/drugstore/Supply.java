@@ -42,7 +42,6 @@ public class Supply {
     public record PurchaseForm(long supplierId, String deliveryNo, String remark, List<PurchaseLine> lines,
             String requestKey) {}
     public record Decision(String requestKey, String reason) {}
-    public record Review(String requestKey, String decision, String reason) {}
     public record CountForm(long batchId, Integer bookQty, Long lastMovementId, Integer countedQty,
             String reason, String requestKey) {}
     public record Order(@JsonUnwrapped Purchase purchase, List<Line> lines, long totalFen) {}
@@ -150,7 +149,6 @@ public class Supply {
     public void receive(Actor actor, long id, Decision command) {
         actor.require(PHARMACY);
         var order = pending(id, command.requestKey());
-        check("APPROVED".equals(order.approvalDecision()), "请先由运营管理员批准采购单");
         enabled(order.supplierId());
         var lines = supply.lines(List.of(id));
         check(!lines.isEmpty(), "采购单无有效明细，无法入库");
@@ -227,49 +225,12 @@ public class Supply {
         actor.require(PHARMACY);
         if (!Set.of("", "PENDING", "RECEIVED", "CANCELLED").contains(state))
             throw new Fault(400, "请选择有效的采购状态");
-        return list(state, q, page, size, false);
-    }
-
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Page<Order> approvals(Actor actor, String state, String q, int page, int size) {
-        actor.require(Role.MANAGER);
-        if (!Set.of("AWAITING", "APPROVED", "DECLINED").contains(state))
-            throw new Fault(400, "请核对审批状态");
-        return list(state, q, page, size, true);
-    }
-
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void decide(Actor actor, long id, Review review) {
-        actor.require(Role.MANAGER);
-        String reason = required(review.reason(), 80, "审批意见");
-        String decision = required(review.decision(), 10, "审批决定");
-        check("APPROVED".equals(decision) || "DECLINED".equals(decision), "请选择批准或驳回");
-        Purchase order = pending(id, review.requestKey());
-        check(order.approvalDecision() == null, "此单已经审批，请刷新后核对");
-        check(!order.createdBy().endsWith(" · " + actor.account()), "制单人与审批人不能使用同一工号");
-        var now = LocalDateTime.now();
-        boolean approve = "APPROVED".equals(decision);
-        if (approve) {
-            enabled(order.supplierId());
-            var lines = supply.lines(List.of(id));
-            check(!lines.isEmpty() && lines.stream().noneMatch(l -> l.expiresOn().isBefore(now.toLocalDate())),
-                    "明细为空或已有过期批次，请退回药库");
-        } else {
-            check(supply.finish(id, "CANCELLED", actor.signature(), now, reason) == 1, "采购单状态已变化");
-        }
-        supply.decide(id, decision, reason, actor.signature(), now);
-        audit.event(null, actor.signature(), (approve ? "批准" : "驳回") + "采购单 #" + id + " · " + order.deliveryNo(), now);
-    }
-
-    private Page<Order> list(String state, String q, int page, int size, boolean review) {
         String term = clean(q, 64, "检索词").toUpperCase(Locale.ROOT);
         var orders = supply.purchases(state, term, size, offset(page, size));
         long total = supply.purchaseTotal(state, term);
         if (orders.isEmpty())
             return new Page<>(List.of(), total);
         var lines = supply.lines(orders.stream().map(Purchase::id).toList()).stream()
-                .map(l -> review ? new Line(l.purchaseId(),l.lineNo(),l.drugId(),l.code(),l.name(),l.spec(),l.unit(),
-                        l.batchCode(),l.expiresOn(),l.quantity(),l.unitCostFen(),null) : l)
                 .collect(Collectors.groupingBy(Line::purchaseId));
         return new Page<>(orders.stream().map(p -> {
             var items = lines.getOrDefault(p.id(), List.of());
