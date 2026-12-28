@@ -8,16 +8,16 @@
   display:grid;grid-template:var(--head) minmax(0,1fr) / var(--side) minmax(0,1fr);
   background:var(--paper);color:var(--text);position:relative;isolation:isolate
 }
-.dr-work.ops::before {
+.dr-work[data-campus-photo]::before {
   content:''; position:absolute;inset:var(--head) 0 0 var(--side);
   z-index:-1;pointer-events:none;
   background:url('/sctcm-campus.jpg') 48% top / cover no-repeat;
   opacity:.60;
   mask-image:linear-gradient(#000 6%,#0005 36%,#0003);
 }
-.dr-work.ops .desk-heading {gap:8px;padding:0;min-height:46px}
-.dr-work.ops .desk-heading h1 {padding:8px 16px;background:var(--surface);border-radius:8px;border:1px solid var(--line)}
-.dr-work.ops .desk-heading .link {padding:6px 10px;border-radius:6px;background:var(--surface)}
+.dr-work[data-campus-photo] .desk-heading {gap:8px;padding:0;min-height:46px}
+.dr-work[data-campus-photo] .desk-heading h1 {padding:8px 16px;background:var(--surface);border-radius:8px;border:1px solid var(--line)}
+.dr-work[data-campus-photo] .desk-heading .link {padding:6px 10px;border-radius:6px;background:var(--surface)}
 .dr-work.collapsed{--side:60px}
 .desk-top {grid-column:1/-1;height:var(--head);padding:0 18px 0 0;display:flex;align-items:center;gap:4px;background:var(--surface);border-bottom:1px solid var(--line);position:relative;z-index:51}
 .desk-brand,.desk-place,.desk-module,.desk-search,.desk-profile,.desk-group,.desk-find,.desk-nav footer>a,.desk-nav footer>button,.desk-link,.desk-link>a,.desk-sync {display:flex;align-items:center}
@@ -110,7 +110,7 @@
   .desk-nav :is(.desk-link>a,.desk-group,footer>a,footer>button){min-height:44px}
   .desk-link>button{opacity:1;width:40px;height:40px}
   .desk-find{height:40px}
-  .dr-work.ops::before{left:0}
+  .dr-work[data-campus-photo]::before{left:0}
   .desk-collapse{order:-1;margin-left:6px}
 }
 @media (max-width:768px){
@@ -132,5 +132,5 @@
 }
 @media (max-width:412px){.desk-brand strong{display:none}.desk-heading .stretch{display:none}.desk-top .desk-tool em {right:1px;top:1px}}
 @media (max-width:346px){.desk-brand {display:none}.dr-work .desk-heading {gap:6px}.dr-work .desk-heading h1{font-size:17px}}
-@media print{.desk-top,.desk-nav,.desk-area>.task-rail,.dr-veil,.dr-work.ops::before{display:none!important}.dr-work,.desk-area>main{height:auto;overflow:visible}}
+@media print{.desk-top,.desk-nav,.desk-area>.task-rail,.dr-veil,.dr-work[data-campus-photo]::before{display:none!important}.dr-work,.desk-area>main{height:auto;overflow:visible}}
 

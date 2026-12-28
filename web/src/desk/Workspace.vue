@@ -15,12 +15,13 @@ const props=defineProps<{page:Nav; allow:(keys:string[])=>Promise<boolean>}>()
 const h=useHis(), router=useRouter(), route=useRoute()
 const admin=portal==='admin'
 const actor=h.board.actor
+const campus = admin && actor.account !== 'ROOT'
 const modifier=/Mac/.test(navigator.platform)?'⌘':'Ctrl'
 const key='dr-ui-'+portal+'-'+actor.account+'-'
 const list=visible(h.role).filter(n=>!['assistant-config','governance'].includes(n.key)||actor.account==='ROOT')
 const menu=(k:string)=>list.find(n=>n.key===k)
 const adminGroups=[
-  {title:'运营管理',keys:['operations','insights','schedule','directory','tariff','templates','pricing','approvals','machines','corrections','experience']},
+  {title:'运营管理',keys:['operations','insights','schedule','directory','tariff','templates','pricing','machines','corrections','experience']},
   {title:'管理工具',keys:['staff','governance','cards','security','knowledge','assistant-config','settings','guide']},
   {title:'业务监管',keys:['trace','log','home','queue','billing','clinic','triage','tests','pharmacy']},
 ]
@@ -141,7 +142,7 @@ watch(current,async(k,prev)=>{
 },{immediate:true,flush:'pre'})
 </script>
 <template>
-  <div ref="outer" class="dr-work" :class="[admin?'ops':'staff-console',{tight:dense,collapsed:currentCompact,mobile}]">
+  <div ref="outer" class="dr-work" :data-campus-photo="campus ? '' : undefined" :class="[admin?'ops':'staff-console',{tight:dense,collapsed:currentCompact,mobile}]">
     <header ref="top" class="desk-top">
       <RouterLink class="desk-brand" :to="'/'+list[0]!.key" aria-label="东软云医疗工作台首页">
         <img src="/mark.svg" width="34" height="34" alt=""/><strong>东软云医疗</strong>
@@ -188,7 +189,7 @@ watch(current,async(k,prev)=>{
           <ThemeToggle/>
           <button @click="pop='';h.show='identity'"><I name="CircleUserRound" :size="17"/>账号与安全</button>
           <h4>快捷键</h4><p>搜索　Ctrl / ⌘ + K<br/>定位菜单　Ctrl / ⌘ + /<br/>切换相邻标签　← / →</p>
-          <a v-if="admin" href="https://www.sctcm120.cn/" target="_blank" rel="noopener noreferrer">院景来源 · 成都中医药大学附属医院 <I name="ExternalLink" :size="14"/></a>
+          <a v-if="campus" href="https://www.sctcm120.cn/" target="_blank" rel="noopener noreferrer">院景来源 · 成都中医药大学附属医院 <I name="ExternalLink" :size="14"/></a>
         </template>
         <TodoPanel v-if="pop==='todos'" @open="jump"/>
       </div>
