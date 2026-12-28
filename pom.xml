@@ -11,7 +11,7 @@
     <!-- Adapted for 东软云医疗: split the original Spring Boot build into three modules. -->
     <groupId>cn.dongruan</groupId>
     <artifactId>dongruan-his</artifactId>
-    <version>4.0.0</version>
+    <version>4.1.0</version>
     <packaging>pom</packaging>
     <name>东软云医疗</name>
     <!-- 构建顺序由模块依赖决定。药房依赖公共模块，门诊依赖药房并打包可执行 JAR。 -->

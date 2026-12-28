@@ -11,7 +11,7 @@ command -v curl >/dev/null
 fail() { printf '未通过　%s\n' "$1" >&2; exit 1; }
 fetch() { curl --noproxy '*' --fail --silent --show-error --max-time 12 "$base$1"; }
 hello="$(fetch /api/hello)"
-[[ "$hello" == *'"application":"dongruan-his"'* && "$hello" == *'"version":"4.0.0"'* && "$hello" == *'"demo":false'* ]] || fail '请检查应用版本和配置，须为 4.0.0 且关闭内置演示密码。'
+[[ "$hello" == *'"application":"dongruan-his"'* && "$hello" == *'"version":"4.1.0"'* && "$hello" == *'"demo":false'* ]] || fail '请检查应用版本和配置，须为 4.1.0 且关闭内置演示密码。'
 html="$(fetch /)"
 [[ "$html" == *'东软云医疗'* && "$html" == *'/assets/'* ]] || fail '未检测到前端资源，请打包网页后重试。'
 for entrance in patient workbench admin; do
@@ -24,7 +24,7 @@ status="$(curl --noproxy '*' --silent --show-error --max-time 12 --write-out '%{
 [[ "$status" == 401 ]] || fail "工作台匿名请求预期 401，实际 ${status}。"
 for endpoint in 'admin/directory' 'account/family' 'appointments/week?move=1' 'payments?day=2026-01-01' 'receipts?day=2026-01-01' 'movements' 'doctors/week' 'stock/1/batches' 'admin/template-drugs' 'templates' \
   'nursing' 'clinical/alerts' 'clinical/plans' 'clinical/amendments' 'admin/governance/monitor' \
-  'admin/assistant/insights' 'admin/medicine-prices' 'stock/approvals' 'bulletins/sent'; do
+  'admin/assistant/insights' 'admin/medicine-prices' 'stock/purchases' 'admin/assistant/documents' 'bulletins/sent'; do
   status="$(curl --noproxy '*' --silent --show-error --max-time 12 --write-out '%{http_code}' --output /dev/null "$base/api/$endpoint")"
   [[ "$status" == 401 ]] || fail "未登录访问 ${endpoint} 预期 401，实际 ${status}。"
 done
@@ -32,4 +32,4 @@ status="$(curl --noproxy '*' --silent --show-error --max-time 12 --write-out '%{
 [[ "$status" == 404 || "$status" == 403 ]] || fail '请检查服务环境的接口文档配置。'
 screen="$(fetch /api/screen)"
 [[ "$screen" == *'"status":200'* && "$screen" != *'"realName"'* && "$screen" != *'"patientId"'* ]] || fail '请检查数据库连接和大屏字段。'
-echo '通过　4.0.0 三端入口、号源、服务器模式、候诊大屏及工作台、支付记录、流水、批次、临床模板、分诊、医技提醒、随访、更正、公告、调价、审批、配置与周排班的登录限制。请再登录实际岗位核对业务。'
+echo '通过　4.1.0 三端入口、号源、服务器模式、候诊大屏及工作台、支付记录、流水、批次、临床模板、分诊、医技提醒、随访、更正、公告、调价、采购验收、配置与周排班的登录限制。请再登录实际岗位核对业务。'

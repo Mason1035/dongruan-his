@@ -25,7 +25,7 @@ probe() {
 healthy() {
   local info
   info="$(probe)" || return 1
-  [[ "$info" == *'"application":"dongruan-his"'* && "$info" == *'"version":"4.0.0"'* && "$info" == *'"demo":true'* ]]
+  [[ "$info" == *'"application":"dongruan-his"'* && "$info" == *'"version":"4.1.0"'* && "$info" == *'"demo":true'* ]]
 }
 launch_page() {
   printf '\n三端入口 %s/\n' "$URL"
@@ -33,7 +33,7 @@ launch_page() {
 }
 if healthy; then
   launch_page
-  echo '本机版 4.0.0 已启动，关闭此窗口不会停止原进程。'
+  echo '本机版 4.1.0 已启动，关闭此窗口不会停止原进程。'
   exit 0
 fi
 if probe >/dev/null || lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
