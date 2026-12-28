@@ -17,6 +17,8 @@ class AssistantController {
                     int revision, LocalDateTime updatedAt) {}
     record Library(List<Document> documents, int total, int published, int manuals, int guides, int page, int size) {}
     record Probe(Integer revision) {}
+    record Entry(String title, String keywords, String body) {}
+    record Batch(List<Entry> documents, Boolean published) {}
     private final Access access;
     private final HttpServletRequest request;
     private final AssistantSettings settings;
@@ -137,13 +139,18 @@ class AssistantController {
 
     private Document normalize(Document form) {
         String title = required(form.title, 60, "文档标题");
-        String keywords = required(form.keywords, 160, "关键词");
+        String keywords = form.keywords == null || form.keywords.isBlank() ? title
+                : required(form.keywords, 160, "关键词");
         String body = required(form.body, 6000, "服务说明");
         if (title.length() < 2 || form.published == null || form.allowModel == null
                 || form.id < 0 || form.revision < 0 || (form.id == 0) != (form.revision == 0))
             throw new Fault(400, "请核对文档编号、标题、版本和发布状态");
-        if (UNSUITABLE.matcher(title + "\n" + keywords + "\n" + body).find())
-            throw new Fault(400, "请移除敏感编号、联系方式、外链或模型指令，仅录入通用办事说明");
+        String material = java.text.Normalizer.normalize(title + "\n" + keywords + "\n" + body,
+                java.text.Normalizer.Form.NFKC).replaceAll("\\p{Cf}", "");
+        if (UNSUITABLE.matcher(material).find()
+                || UNSUITABLE.matcher(material.replaceAll("[ \\t-]+", "")).find()
+                || material.matches("(?is).*(<script|javascript:|<iframe|data:text/html).*"))
+            throw new Fault(400, "请移除敏感编号、联系方式、外链或模型指令，仅录入通用办事说明或健康科普");
         if (!keywords.matches("(?s).*[^\\s，,、|；;]{2,}.*"))
             throw new Fault(400, "请至少填写一个两字及以上的关键词");
         if (RagSearch.split(body).size() > 60) throw new Fault(400, "单篇文档最多分成 60 段，请合并过短的行");
@@ -154,8 +161,42 @@ class AssistantController {
     @Transactional
     public RestBean<Boolean> saveDocument(@RequestBody Document form) {
         Actor a = root();
-        Document value = normalize(form);
-        String title = value.title, keywords = value.keywords, body = value.body;
+        store(a, normalize(form));
+        return new RestBean<>(true);
+    }
+
+    @PostMapping("/documents/import")
+    @Transactional
+    public RestBean<Integer> importDocuments(@RequestBody Batch batch) {
+        Actor a = root();
+        access.limit("assistant:import", 12);
+        if (batch.documents == null || batch.documents.isEmpty() || batch.documents.size() > 20
+                || batch.published == null) throw new Fault(400, "请选择 1 至 20 篇文档并指定是否发布");
+        var values = new java.util.ArrayList<Document>();
+        var titles = new java.util.HashSet<String>();
+        int length = 0;
+        for (Entry entry : batch.documents) {
+            try {
+                if (entry == null) throw new Fault(400, "文档不能为空");
+                Document value = normalize(new Document(0, entry.title, entry.keywords, entry.body,
+                        batch.published, false, 0, null));
+                length += value.body.length();
+                if (length > 60000) throw new Fault(400, "单次导入正文合计不能超过 6 万字");
+                check(titles.add(value.title.toLowerCase(java.util.Locale.ROOT)) &&
+                        db.queryForObject("SELECT COUNT(*) FROM rag_document WHERE title=?", Integer.class, value.title) == 0,
+                        "标题重复，请修改标题或在列表中编辑原文档");
+                values.add(value);
+            } catch (Fault invalid) {
+                throw new Fault(invalid.status, "第 " + (values.size() + 1) + " 篇未通过校验，整批未写入。"
+                        + invalid.getMessage());
+            }
+        }
+        for (Document value : values) store(a, value);
+        return new RestBean<>(values.size());
+    }
+
+    private void store(Actor a, Document form) {
+        String title = form.title, keywords = form.keywords, body = form.body;
         int publish = form.published ? 1 : 0;
         int allow = form.published && form.allowModel ? 1 : 0;
         LocalDateTime now = LocalDateTime.now();
@@ -178,6 +219,5 @@ class AssistantController {
             """, title, form.revision + 1) == 1, "文档版本未能归档，请重试");
         identities.log(a.signature(), (form.published ? "发布" : "下架或暂存") + "助手文档 v"
                 + (form.revision+1) + (allow == 1 ? " · 允许整理 · " : " · 仅本地 · ") + title);
-        return new RestBean<>(true);
     }
 }

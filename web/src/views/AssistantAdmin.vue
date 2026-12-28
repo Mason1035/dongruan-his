@@ -67,7 +67,7 @@ async function save() {
     if (action.value === 'CLEAR' && !await confirm(
       '停用外部生成并清除后台保存的接口密钥。服务器预置变量不会被删除。', '清除接口密钥', '确认清除')) return
     if (draft.value.enabled && (!settings.value.enabled || action.value !== 'KEEP') && !await confirm(
-      '用户选择智能整理时，将向 DeepSeek 提交获准的服务片段。生成可能产生费用。', '启用 DeepSeek 整理', '确认启用')) return
+      '办事咨询仅提交获准片段。患者单次同意后，未命中的健康问题将发送给 DeepSeek。生成可能产生费用。', '启用 DeepSeek 整理', '确认启用')) return
     const result = await api<AssistantSettings>(assistantBase + 'settings', {
       ...draft.value, revision: settings.value.revision, keyAction: action.value,
       apiKey: action.value === 'REPLACE' ? secret.value.trim() : undefined,
@@ -145,8 +145,8 @@ onBeforeUnmount(() => { secret.value = '' })
             </div>
             <label class="ai-switch">
               <input type="checkbox" v-model="draft.enabled" :disabled="!canEnable" />
-              <span><b>允许用户选择 DeepSeek 整理</b>
-                <small>关闭后仍可查本地知识库、实时号源和服务地点。</small>
+              <span><b>允许用户选择 DeepSeek 整理与健康问答</b>
+                <small>健康问题优先查院内知识。未命中时，由患者逐次确认是否发送问题。关闭后仍可使用本地服务。</small>
               </span>
             </label>
             <div class="ai-actions">
@@ -164,6 +164,13 @@ onBeforeUnmount(() => { secret.value = '' })
       <AssistantInsights v-if="tab === 'stats'" />
       <AssistantDocuments v-if="opened" v-show="tab === 'docs'" @changed="answer = undefined" @try="preview" />
       <aside class="panel ai-card ai-preview">
+        <section v-if="tab === 'config'" class="import-entry">
+          <h2><I name="BookOpen" />充实知识库</h2>
+          <p>粘贴内容或批量导入 TXT、Markdown。发布后即可在院内检索。</p>
+          <button class="secondary" :disabled="pending || h.offline" @click="showDocuments('docs')">
+            管理与导入知识 <I name="ArrowRight" :size="16" />
+          </button>
+        </section>
         <h2><I name="Search" />检索预览</h2>
         <p>使用已发布的知识和已保存的设置，仅在本地检索。</p>
         <form @submit.prevent="preview()">
@@ -183,7 +190,7 @@ onBeforeUnmount(() => { secret.value = '' })
           <button v-for="text in examples" :key="text" :disabled="loading||h.offline" @click="preview(text)">{{text}}<I name="ChevronRight" :size="15"/></button>
         </div>
         <div class="ai-rule"><I name="ShieldCheck" :size="18" />
-          <small>仅允许整理内置手册和明确批准的公开片段。提问原文、就诊记录和导诊短条目留在院内。</small>
+          <small>办事咨询仅发送获准片段。健康科普只发送患者本次同意的问题，不附带账户、就诊记录或历史对话。</small>
         </div>
       </aside>
     </div>
@@ -192,6 +199,7 @@ onBeforeUnmount(() => { secret.value = '' })
 <style src="../css/assistant-admin.css"></style>
 
 <style scoped>
+.import-entry { display:grid; gap:10px; margin-bottom:18px; border-bottom:1px solid var(--line); padding-bottom:18px }
 .ai-admin .ai-tabs { flex-wrap:wrap;gap:4px;max-width:100% }
 .ai-tabs button {min-height:44px}
 @media(max-width:420px){.ai-tabs button{font-size:14px;padding:8px 6px}}

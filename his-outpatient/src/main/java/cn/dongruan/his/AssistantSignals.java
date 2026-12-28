@@ -52,9 +52,9 @@ final class AssistantSignals {
     String register(Access.Session session, String question, HelpDesk.Reply reply, long since,
                     ManualWriter.Attempt attempt) {
         // Medical and emergency signposts do not solicit feedback or appear in the analytics.
-        if (Set.of("急诊提示", "范围提示").contains(reply.mode())) return null;
+        if (reply.mode().contains("健康") || Set.of("急诊提示", "范围提示").contains(reply.mode())) return null;
         String outcome = !reply.references().isEmpty() ? "HIT"
-                : "知识库未命中".equals(reply.mode()) ? "MISS" : "DIRECTORY";
+                : Set.of("知识库未命中", "院内服务未命中").contains(reply.mode()) ? "MISS" : "DIRECTORY";
         String ticket = UUID.randomUUID().toString();
         try {
             db.update("""

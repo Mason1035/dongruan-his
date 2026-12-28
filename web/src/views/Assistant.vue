@@ -97,17 +97,26 @@ function questionList() {
   feed.value.querySelector<HTMLElement>('.pg-steps [aria-pressed=true]')?.focus({ preventScroll: true })
   feed.value.scrollTop = 0
 }
-async function send(text: string) {
+async function send(text: string, healthConsent = false) {
   const question = text.trim()
   if (!live() || blocked.value || !navigator.onLine || !question) return
   const stamp = ++generation
   const last = history.value.at(-1)
+  if (healthConsent && (!patient.value || !last || last.question !== question ||
+    !['健康问答确认', '知识库未命中', '健康问答暂不可用'].includes(last.mode))) return
   const context = last?.local ? step.value?.target ?? undefined : last?.target
-  const turn = patient.value && step.value ? resolveTurn(question,context) : { question }
-  history.value.push({ turnId:++turnId, question, answer: '', sources: [], references: [], mode: '' })
-  if (history.value.length > 20) history.value.shift()
+  const turn = !healthConsent && patient.value && step.value ? resolveTurn(question,context) : { question }
+  if (healthConsent && last) {
+    // Keep one exchange and never replace the consented text with a later draft or a follow-up.
+    last.answer = '正在等待 DeepSeek 回答…'
+    last.mode = ''
+    last.feedbackTicket = null
+  } else {
+    history.value.push({ turnId:++turnId, question, answer: '', sources: [], references: [], mode: '' })
+    if (history.value.length > 20) history.value.shift()
+    q.value = ''
+  }
   const chat = history.value.at(-1)!
-  q.value = ''
   if (matchMedia('(pointer:coarse)').matches) input.value?.blur()
   if (turn.target) {
     chat.target = turn.target
@@ -126,12 +135,15 @@ async function send(text: string) {
   void showAnswer()
   try {
     if (turn.question && turn.question !== question) chat.context = turn.question
-    const reply = await api<AssistantReply>('/help', { question:turn.question || question, useModel: modelAvailable.value && useModel.value })
+    const reply = await api<AssistantReply>('/help', healthConsent
+      ? { question, useModel: false, healthConsent: true }
+      : { question: turn.question || question, useModel: modelAvailable.value && useModel.value })
     if (!mounted || !live() || generation !== stamp) return
     Object.assign(chat,reply)
     if (patient.value && reply.references?.length) chat.target = guideLink(reply.references[0]?.title)
   } catch (e) {
     if (!mounted || !live() || generation !== stamp) return
+    if (healthConsent) chat.mode = '健康问答暂不可用'
     chat.answer = e instanceof ApiFailure && e.status === 429
       ? '提问较频繁，请稍后再试。就诊进度仍可在首页查看。'
       : '这次未能连接服务，请联网后重试。'
@@ -161,7 +173,13 @@ usePatientBack(15, close)
     </template>
     <div ref="feed" class="feed">
       <PatientQuestions v-if="patient && step" :step="step" :visits="visits" :active="active"
-        :disabled="blocked" @jump="jump" @ask="send" @pick="selected = $event" />
+        :disabled="blocked" @jump="jump" @ask="send" @pick="selected = $event">
+        <button class="health-example" :disabled="blocked" @click="send('最近总是睡不好，白天乏力，可能有哪些原因？')">
+          <I name="HeartPulse" :size="20" />
+          <span><b>问身体不适</b><small>试问「睡不好、白天乏力，可能有哪些原因？」</small></span>
+          <I name="ArrowUpRight" :size="16" />
+        </button>
+      </PatientQuestions>
       <template v-if="!patient">
         <h2>有什么可以帮你？</h2>
         <p>可以查号源、问路，也能核对缴费和取药步骤。</p>
@@ -171,7 +189,7 @@ usePatientBack(15, close)
       </template>
       <label v-if="modelAvailable" class="model-choice">
         <input type="checkbox" v-model="useModel" :disabled="busy" />
-        <span>使用 DeepSeek 整理办事说明<small>仅发送获准的说明片段，不发送你的提问原文、身份或病历。</small></span>
+        <span>使用 DeepSeek 整理办事说明<small>办事问题只发送获准的说明片段。健康问题会单独征求你的同意。</small></span>
       </label>
       <div v-for="(chat, i) in history" :key="chat.turnId" class="conversation">
         <p>{{ chat.question }}</p>
@@ -180,6 +198,15 @@ usePatientBack(15, close)
           <template v-if="chat.local">{{ step?.title }} {{ step?.detail }}</template>
           <template v-else>{{ chat.answer || '正在查阅服务手册…' }}</template>
         </div>
+        <section v-if="patient && i === history.length - 1 && !busy && (chat.mode === '健康问答确认'
+          || chat.mode === '健康问答暂不可用' || (chat.mode === '知识库未命中' && modelAvailable && !chat.context))"
+          class="health-consent" aria-label="单次健康问答">
+          <small v-if="chat.mode !== '健康问答确认'">如果要咨询健康问题，确认后将仅向 DeepSeek 发送上面这条问题。请勿包含个人信息。</small>
+          <button class="primary" type="button" :disabled="blocked" @click="send(chat.question, true)">
+            <I name="Sparkles" :size="16" />同意并请 DeepSeek 解答
+          </button>
+          <small>仅供健康科普。遇到紧急情况请立即拨打 120。</small>
+        </section>
         <button v-if="chat.local && step?.target" class="link" :disabled="blocked" @click="jump(step.target)">
           {{ links[step.target] }}<I name="ArrowRight" :size="16" />
         </button>
@@ -234,14 +261,14 @@ usePatientBack(15, close)
         ref="input"
         v-model="q"
         autocomplete="off" enterkeyhint="send"
-        placeholder="输入就诊流程问题…"
-        aria-label="输入就诊流程问题"
+        :placeholder="patient ? '描述不适或询问就诊流程…' : '输入就诊流程问题…'"
+        :aria-label="patient ? '输入就诊流程问题或健康问题' : '输入就诊流程问题'"
         maxlength="240"
       /><button class="primary" :disabled="blocked || !q.trim()" aria-label="发送">
         <I name="SendHorizontal" />
       </button>
     </form>
-    <small>{{ h.offline ? '连接已中断，请联网后重试。' : '仅作流程指引，请勿输入病历或个人信息。' }}</small>
+    <small>{{ h.offline ? '连接已中断，请联网后重试。' : patient ? '请勿输入姓名、证件号或病历。急症请拨打 120。' : '仅作流程指引，请勿输入病历或个人信息。' }}</small>
   </ElDrawer>
 </template>
 <style scoped>
@@ -279,4 +306,14 @@ usePatientBack(15, close)
   :global(.patient-guide.el-drawer .el-drawer__body) {gap:5px;padding-bottom:max(5px,env(safe-area-inset-bottom))}
   .patient-guide .feed {padding-block:6px}
 }
+.health-example {
+  display:flex; align-items:center; gap:10px; width:100%; min-height:56px; padding:10px 12px;
+  background:var(--night-well,#f3f8ff); color:var(--night-copy-blue,#1d4ed8);
+  border:1px solid var(--night-edge,#d9e7fc); border-radius:9px; text-align:left; white-space:normal;
+}
+.health-example span { flex:1; min-width:0; line-height:1.5 }
+.health-example small { display:block; color:var(--mid); line-height:1.5 }
+.health-consent { display:grid; gap:6px; margin-top:12px; }
+.health-consent button { min-height:44px; height:auto; padding:10px 8px; white-space:normal; line-height:1.4 }
+.conversation > div[aria-live] { white-space:pre-line; overflow-wrap:anywhere }
 </style>

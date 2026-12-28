@@ -19,7 +19,7 @@ class ApiDocumentation {
     OpenAPI clinicalApi() {
         return new OpenAPI().info(new Info()
                         .title("东软云医疗 · 门诊接口")
-                        .version("4.0.0")
+                        .version("4.1.0")
                         .description("教学数据和模拟支付。返回结构为 "
                                      + "list、totalCount、msg、status。浏览器登录时带入口，随后以同一标签页的"
                                      + "选择器和配套 HttpOnly Cookie "

@@ -51,6 +51,7 @@ function title(v: Visit) {
         {{ links[step.target] }} <I name="ArrowRight" :size="17" />
       </button>
     </div>
+    <slot />
     <h3>按就医步骤提问</h3>
     <div class="pg-steps" role="group" aria-label="就医步骤">
       <button v-for="topic in topics" :key="topic.id" :aria-pressed="current.id === topic.id"

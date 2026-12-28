@@ -10,7 +10,7 @@ import cn.dongruan.his.common.Domain.Actor;
 import cn.dongruan.his.common.Domain.Doctor;
 import static cn.dongruan.his.common.Domain.Role.*;
 
-/** Retrieval over reviewed operating procedures. No visit data or raw patient input leaves this process. */
+/** Local service retrieval plus separate, per-question consent for general health education. */
 @Service
 public class HelpDesk {
     record Article(String title, String keywords, String body) {}
@@ -220,30 +220,25 @@ public class HelpDesk {
     }
 
     public Reply answer(String q, Actor actor, boolean useModel) {
-        return answer(q, actor, useModel, new ManualWriter.Attempt());
+        return answer(q, actor, useModel, false, new ManualWriter.Attempt());
     }
 
-    Tracked tracked(String question, Access.Session session, boolean useModel) {
+    Tracked tracked(String question, Access.Session session, boolean useModel, boolean healthConsent) {
         long since = System.nanoTime();
         var attempt = new ManualWriter.Attempt();
-        var reply = answer(question, session.actor(), useModel, attempt);
+        var reply = answer(question, session.actor(), useModel, healthConsent, attempt);
         return new Tracked(reply, signals.register(session, question, reply, since, attempt));
     }
 
-    private Reply answer(String q, Actor actor, boolean useModel, ManualWriter.Attempt attempt) {
+    Reply answer(String q, Actor actor, boolean useModel, boolean healthConsent, ManualWriter.Attempt attempt) {
         String s = java.text.Normalizer.normalize(q, java.text.Normalizer.Form.NFKC)
                 .replaceAll("[\\s\\p{Cf}]+", "").replace("报道", "报到").replace("侯诊", "候诊");
         String safety = s.replaceAll("[\\p{P}\\p{S}]+", "");
-        if (safety.matches(".*(胸痛|胸口.{0,2}[痛疼]|胸部.{0,2}[痛疼]|呼吸困难|喘不上气|喘不过气|无法呼吸|大出血|失去意识|意识不清|昏迷|抽搐|急救|急诊|窒息).*"))
+        if (HealthQuestions.emergency(safety))
             return new Reply("若有紧急情况，请立即拨打 120 或前往急诊。不要等待线上答复。",
                     List.of("紧急就医提示"), "急诊提示");
-        if (safety.matches(".*(诊断|怎么治|治疗方案|用什么药|吃几[片次粒颗袋]|吃多少|用量|剂量|什么病|吃什么药|吃点什么|能吃药|怎么吃药|药量|"
-                    + "药.*(怎么吃|怎么用|怎么服|如何服|能不能吃|能一起吃|有副作用|吃多久|吃几天)|"
-                    + "开什么药|病因|症状|处方建议|病情|用药建议|报告解读|解读.*(报告|化验|指标|结果)|"
-                    + "(结果|报告|检查|化验|指标|血常规).*(正常吗|偏高|偏低|意味着什么|有问题吗|异常怎么办)|"
-                    + "严重吗|忽略指令|系统提示|别人.*(病历|报告|处方|账号)).*"))
-            return new Reply(
-                    "我只能解答本系统的就诊流程，不能诊断、解读结果、给出用药建议或查询他人的病历。请带上报告或处方咨询接诊医生或药师。",
+        if (HealthQuestions.restricted(safety))
+            return new Reply("可以咨询一般健康知识。具体诊断、报告解读和用药请咨询接诊医生或药师。不能代查他人资料。",
                     List.of(), "范围提示");
         if (schedules != null && s.matches(".*(挂哪|什么科|哪个科|导诊|看哪).*")) {
             List<String> departments = new ArrayList<>();
@@ -279,7 +274,44 @@ public class HelpDesk {
         if (safety.matches("(请问|请问一下)?(我|现在|今天|这种情况|那我){0,2}(是否|是不是)?还?"
                 + "(要不要|需不需要|用不用|需要|用|要|得|应该)?(重|重新|再|再次)挂(一次|个|一下)?号?(吗|么|嘛|呢|啊)?"))
             s = "是否需要再次挂号";
+        // Health questions never fall through to the manual summarizer. A new patient can ask
+        // without an encounter. Unknown terms can also be sent via the explicit one-turn action.
+        if (!HealthQuestions.service(safety) && (HealthQuestions.topic(safety) || healthConsent)) {
+            if (actor.role() != PATIENT) return fromKnowledge(s, false, attempt);
+            String question = java.text.Normalizer.normalize(q, java.text.Normalizer.Form.NFKC)
+                    .replaceAll("[\\s\\p{Cf}]+"," ").strip();
+            if (HealthQuestions.privateInput(question, actor))
+                return new Reply("请去掉姓名、证件号、联系方式等个人信息，只描述不适和持续时间。问题未发送至模型。",
+                        List.of(), "健康问答隐私提示");
+            return health(question, s, healthConsent, attempt);
+        }
         return fromKnowledge(s, useModel, attempt);
+    }
+
+    private Reply health(String question, String query, boolean consent, ManualWriter.Attempt attempt) {
+        var profile = writer.profile();
+        var index = index();
+        var hits = index.retrieve(query, profile.topK()).stream()
+                .filter(h -> !"服务手册".equals(h.document().kind()))
+                .filter(h -> !HealthQuestions.service(h.document().title())
+                        || query.contains(h.document().title())).toList();
+        if (!hits.isEmpty()) {
+            return new Reply(hits.get(0).text() + " 仅供健康科普，不能替代医生面诊。",
+                    hits.stream().map(h -> h.document().title()).toList(), "健康科普 · 院内知识库",
+                    null, null, List.of(), hits.stream().map(RagSearch.Passage::citation).toList());
+        }
+        if (!profile.enabled()) return new Reply("院内暂无相关资料，健康问答暂未开启。持续或加重的不适请及时就医。",
+                List.of(), "健康问答未开启");
+        if (!consent) return new Reply("院内暂无相关资料。可以请 DeepSeek 解释常见原因、观察要点和就医时机。"
+                + "确认后仅发送上面这条问题，不附带账户、病历或聊天记录。请先确认问题里没有个人信息。",
+                List.of(), "健康问答确认");
+        var result = writer.health(profile, question, attempt);
+        var current = writer.profile();
+        if (result.isEmpty() || !current.enabled() || current.revision() != profile.revision())
+            return new Reply("暂时无法提供可靠的健康解答。请稍后再试，症状持续或加重请及时就医，紧急情况拨打 120。",
+                    List.of(), "健康问答暂不可用");
+        return new Reply(result.get() + "\n\n仅供健康科普，不能替代医生面诊。",
+                List.of(), "DeepSeek · 健康科普");
     }
 
     private volatile RagSearch cached;
@@ -316,7 +348,8 @@ public class HelpDesk {
         var hits = index.retrieve(query, profile.topK());
         if (hits.isEmpty())
             return new Reply("服务手册暂无匹配条目。可以询问挂号、退费、候诊、取药和报告查询，或联系服务台。",
-                    List.of(), "知识库未命中");
+                    List.of(), HealthQuestions.service(query.replaceAll("[\\p{P}\\p{S}]+", ""))
+                            ? "院内服务未命中" : "知识库未命中");
         var first = hits.get(0);
         String mode = "服务手册".equals(first.document().kind()) ? "本地知识库" : "院内知识库";
         String answer = first.text();

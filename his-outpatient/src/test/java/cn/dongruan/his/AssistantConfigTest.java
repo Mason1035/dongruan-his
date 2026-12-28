@@ -95,7 +95,7 @@ class AssistantConfigTest extends ClinicSupport {
 
     @Test
     void draftsAreHiddenAndChangesImmediatelyAffectRetrieval() throws Exception {
-        String root=role("ROOT"), patient=role("PATIENT");
+        String root=role("ROOT"), patient=newTestPatient();
         String q="蓝杉储物柜";
         var document=new java.util.HashMap<String,Object>(Map.of("title",q,"keywords","蓝杉储物柜 寄存柜",
                 "body","请到大厅办理。\n蓝杉储物柜位于教学区西门。","published",false,"allowModel",false));

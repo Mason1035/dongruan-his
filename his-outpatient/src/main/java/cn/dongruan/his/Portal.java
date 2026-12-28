@@ -40,7 +40,7 @@ public class Portal {
 
     @GetMapping("/hello")
     RestBean<Object> hello() {
-        return ok(Map.of("application", "dongruan-his", "version", "4.0.0", "demo", access.demo, "sample", access.sample, "today",
+        return ok(Map.of("application", "dongruan-his", "version", "4.1.0", "demo", access.demo, "sample", access.sample, "today",
                 LocalDate.now(), "ai", help.enabled()));
     }
 
@@ -110,6 +110,6 @@ public class Portal {
         var session = access.session(request);
         Actor a = session.actor();
         access.limit("help:" + a.account() + ":" + a.patientId(), 18);
-        return ok(help.tracked(required(q.question(), 240, "问题"), session, q.useModel()));
+        return ok(help.tracked(required(q.question(), 240, "问题"), session, q.useModel(), q.healthConsent()));
     }
 }

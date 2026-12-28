@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue'
 import { api } from '../api'
+import { guardEdit } from '../desk/workspace'
+import AssistantImport from './AssistantImport.vue'
 import AssistantHistory from './AssistantHistory.vue'
 import AssistantEvaluation from './AssistantEvaluation.vue'
 import { useHis } from '../store'
@@ -12,6 +14,21 @@ const emit = defineEmits<{ changed: []; try: [query: string] }>()
 const library = ref<Library>()
 const editing = ref<AssistantDocument>()
 const history = ref<number>()
+const importing = ref(false)
+let original = ''
+const hasChanges = () => !!editing.value && JSON.stringify(editing.value) !== original
+guardEdit({ scope: 'assistant-config', label: () => '知识文档', dirty: hasChanges })
+async function cancelEdit() {
+  if (hasChanges() && !await confirm('将放弃尚未保存的文档内容。', '退出编辑', '放弃并返回')) return
+  editing.value = undefined
+  error.value = ''
+}
+async function imported() {
+  importing.value = false
+  search.value = ''
+  emit('changed')
+  await load()
+}
 const search = ref('')
 const error = ref('')
 const editingBusy = ref(false)
@@ -39,6 +56,7 @@ async function load(page = 1) {
 function edit(item?: AssistantDocument) {
   error.value = ''
   editing.value = item ? { ...item } : { id: 0, revision: 0, title: '', keywords: '', body: '', published: false, allowModel: false }
+  original = JSON.stringify(editing.value)
 }
 async function readText(event: Event) {
   const input = event.target as HTMLInputElement
@@ -89,10 +107,15 @@ onMounted(load)
 </script>
 <template>
   <section class="panel ai-card ai-docs">
+    <AssistantImport v-if="importing" @back="importing = false" @imported="imported" />
+    <template v-else>
     <div class="ai-line">
       <h2><I name="FileText" />{{ editing ? (editing.id ? '编辑文档' : '新增文档') : '服务知识库' }}</h2>
-      <button v-if="editing" class="link" @click="editing=undefined;error=''" :disabled="pending">返回列表</button>
-      <button v-else class="primary" @click="edit()" :disabled="pending||h.offline"><I name="Plus" :size="16" />新增文档</button>
+      <button v-if="editing" class="link" @click="cancelEdit" :disabled="pending">返回列表</button>
+      <div v-else class="ai-actions">
+        <button class="secondary" @click="edit()" :disabled="pending||h.offline"><I name="Plus" :size="16" />新增文档</button>
+        <button class="primary" @click="importing = true" :disabled="pending||h.offline">批量导入</button>
+      </div>
     </div>
     <form v-if="editing" class="ai-form" @submit.prevent="save(editing,true)">
       <fieldset :disabled="pending || h.offline">
@@ -101,7 +124,7 @@ onMounted(load)
           <small>仅在本机读取 UTF-8 文本，保存前可先修改。文件名不会上传。</small>
         </label>
         <label>标题<input v-model.trim="editing.title" maxlength="60" minlength="2" required placeholder="如，门诊自助打印" /></label>
-        <label>关键词<input v-model="editing.keywords" maxlength="160" required placeholder="多个词用空格或逗号分隔" /></label>
+        <label>关键词<input v-model="editing.keywords" maxlength="160" placeholder="可选，留空使用标题，可用空格分隔别称" /></label>
         <label>办事说明<textarea v-model="editing.body" maxlength="6000" rows="8" required placeholder="按段落填写办理条件、地点、步骤和例外情况。" /></label>
         <small>{{ editing.body.length }} / 6000 字　按换行和句子分段。请勿录入病历、个人信息或密钥。</small>
         <label class="ai-switch"><input type="checkbox" v-model="editing.allowModel" />
@@ -143,5 +166,6 @@ onMounted(load)
       </template>
     </template>
     <p v-if="error" class="ai-warn" role="alert">{{error}}</p>
+    </template>
   </section>
 </template>
