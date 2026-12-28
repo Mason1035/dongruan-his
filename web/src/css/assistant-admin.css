@@ -1,0 +1,80 @@
+.ai-admin {
+  --accent: var(--night-copy-blue, #18528e);
+  --faint: var(--night-well, #f5f8fc);
+  --note: var(--night-copy, #546b7e);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  max-width: 1260px;
+  margin: auto;
+}
+.ai-admin :is(.ai-top, .ai-tabs, .ai-actions, .ai-line, h2, .ai-status, .ai-rule, .ai-search, .ai-switch) {
+  display: flex; gap: 10px; align-items: center;
+}
+.ai-admin :is(.ai-top, .ai-line) { justify-content: space-between; flex-wrap: wrap }
+.ai-top { margin-bottom: 18px }
+.ai-tabs { border-bottom: 1px solid var(--line) }
+.ai-tabs button { padding: 10px 12px; font-weight: 580; border-bottom: 3px solid transparent; color: var(--note) }
+.ai-tabs button[aria-pressed=true] { color: var(--accent); border-color: var(--accent) }
+.ai-status { padding: 5px 12px; color: var(--night-copy-mint,#176453); background: var(--night-tint-mint,#e1f4ed); border-radius: 25px; font-size: 13px }
+.ai-status i { width: 7px; height: 7px; background: currentColor; border-radius: 50% }
+.ai-grid { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(310px,1fr); align-items:start; gap: 20px }
+.ai-card { padding: clamp(18px,2vw,28px); min-width:0 }
+.ai-card h2 { font-size: 19px; font-weight: 650; margin:0 }
+.ai-card h2 svg { color: var(--accent) }
+.ai-card :is(p,small) { color: var(--note); line-height:1.68; margin: 0; text-align:left }
+.ai-card small { display:block; font-size:13px }
+.ai-card p { font-size:14px }
+.ai-card .ai-warn { color: var(--night-copy-amber,#964307); margin-top:10px }
+.ai-card .primary { background: var(--teal); border-color: var(--teal) }
+.ai-card .link { color:var(--accent) }
+.ai-card :is(.link,button,select,input:not([type=checkbox])) { min-height:44px }
+.ai-card label, .ai-card b { color: var(--ink); font-weight:590; text-align:left }
+.ai-card label { display:grid;gap:7px;min-width:0 }
+.ai-card :is(input:not([type=checkbox]),select,textarea) {
+  display:block; width:100%;min-width:0;padding:10px 12px;font-weight:400;
+  color:var(--ink);background:var(--night-well,#fff);border:1px solid var(--night-edge,#bbcbd8); border-radius:8px;
+}
+.ai-card textarea { resize:vertical;min-height:84px;line-height:1.6 }
+.ai-card :is(.ai-form, .ai-examples, .ai-rule, .ai-answer, .ai-search) { margin-top: 20px }
+.ai-form fieldset { margin:0;padding:0;border:none;min-width:0;display:grid;gap:13px }
+.ai-key span { font-size:13px;color:var(--note) }
+.ai-pair { display:grid; grid-template-columns: 1.4fr 1fr; gap:16px; margin-block:6px }
+.ai-card .ai-switch { padding:14px; background:var(--faint);border-radius:9px;align-items:flex-start;cursor:pointer }
+.ai-switch input[type=checkbox] { accent-color:var(--teal); flex:0 0 19px; width:19px;height:19px;margin-top:2px }
+.ai-switch small {margin-top:4px;font-weight:400}
+.ai-actions { margin:6px 0;flex-wrap:wrap }
+.ai-actions button { flex:1;min-width:112px }
+.ai-form > small {margin-top:8px}
+.ai-preview { display:grid;gap:12px }
+.ai-preview form {display:grid;gap:10px}
+.ai-preview .ai-rule {border-top:1px solid var(--line);padding-top:18px;align-items:start}
+.ai-rule svg { color:var(--accent); flex-shrink:0; margin-top:1px }
+.ai-examples button { display:flex;width:100%;align-items:center;text-align:left;justify-content:space-between;
+  color: var(--accent);font-size:14px;border-bottom:1px solid var(--line);padding:7px 0 }
+.ai-card .ai-answer {padding:16px;border-radius:10px;background:var(--faint);margin-top:4px}
+.ai-answer p {margin:8px 0;white-space:pre-line}
+.ai-answer summary { cursor:pointer;font-weight:560; color:var(--accent);padding:10px 0 }
+.ai-answer details {border-top:1px solid var(--line)}
+.ai-admin .ai-counts {margin-top:16px}
+.ai-search button {flex-shrink:0}
+.ai-document {margin-top:20px;padding-top:15px;border-top:1px solid var(--line)}
+.ai-document h3 {font-size:16px; font-weight:620}
+.ai-document p {margin:7px 0;display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ai-document .ai-meta {gap:16px;justify-content:flex-start}
+.ai-meta small {margin-right:auto}
+.ai-meta button {padding:0 3px}
+@media(max-width: 1020px) {
+  .ai-grid {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width: 560px) {
+  .ai-admin .ai-top {gap:12px}
+  .ai-card h2 {font-size:17px}
+  .ai-card {padding:16px}
+  .ai-pair {grid-template-columns:1fr}
+  .ai-card :is(input:not([type=checkbox]),select,textarea) { font-size:16px }
+  .ai-admin .ai-actions {flex-wrap:wrap; gap:8px}
+  .ai-card .ai-document .ai-meta {gap:10px}
+  .ai-card .ai-meta button {min-width:44px}
+  .ai-card .ai-line {gap:8px}
+  .ai-card .ai-line .primary {padding:0 10px}
+}

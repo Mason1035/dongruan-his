@@ -1,0 +1,422 @@
+/* 院内导览 */
+
+/* Wayfinding */
+.guide {
+  display: grid;
+  grid-template-columns: clamp(245px, 23%, 320px) minmax(0, 1fr);
+  overflow: hidden;
+  min-height: clamp(576px, calc(100svh - 195px), 830px);
+}
+.destinations {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 23px;
+  border-right: 1px solid var(--line);
+}
+.destinations > div + div {
+  border-top: 1px solid var(--hair);
+  padding-top: 16px;
+}
+.floor {
+  white-space: nowrap;
+  font-size: 19px;
+  font-weight: 690;
+  gap: 10px;
+  color: var(--ink);
+}
+.floor.active,
+.floor:hover {
+  color: var(--teal);
+}
+.floor span {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mid);
+}
+.room-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 11px;
+}
+.room-list button {
+  border-radius: 7px;
+  font-size: 13px;
+  min-height: 32px;
+  padding: 0 11px;
+  background: var(--night-well, #f2f6f8);
+}
+.room-list button:hover {
+  color: var(--teal);
+  background: var(--mint);
+}
+.room-list button.picked {
+  background: var(--night-solid-brand, var(--teal));
+  color: white;
+  font-weight: 570;
+}
+.mapstage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  isolation: isolate;
+  background:
+    radial-gradient(#93c2be48 0.9px, transparent 1px) center/22px 22px,
+    radial-gradient(ellipse at 30% 30%, #fafffe, #e4f3f2);
+}
+.mapstage .switchbar,
+.tools {
+  background: var(--night-surface, #fff);
+  position: absolute;
+  z-index: 3;
+  border: 1px solid var(--night-edge, #d7e6e5);
+  box-shadow: 0 4px 18px #204a5110;
+  border-radius: 10px;
+}
+.mapstage .switchbar {
+  top: 22px;
+  left: 22px;
+  padding: 4px;
+}
+.mapstage .switchbar button {
+  font-size: 13px;
+  min-height: 31px;
+}
+.mapstage .switchbar button.picked {
+  background: var(--mint);
+  box-shadow: none;
+}
+.tools {
+  display: flex;
+  flex-direction: column;
+  right: 22px;
+  top: 22px;
+  overflow: hidden;
+}
+.tools button {
+  width: 38px;
+  height: 40px;
+  color: var(--mid);
+}
+.tools button + button {
+  border-top: 1px solid var(--hair);
+}
+.tools button:hover {
+  background: var(--mint);
+  color: var(--teal);
+}
+.scene {
+  position: absolute;
+  inset: 0 0 122px;
+  overflow: hidden;
+  cursor: grab;
+  outline-offset: -3px !important;
+}
+.scene:active {
+  cursor: grabbing;
+}
+.scene canvas {
+  display: block;
+}
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.pin {
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: #007a6c;
+  color: white;
+  position: absolute;
+  transform: translate(-50%, -100%);
+  font-weight: 550;
+  font-size: 13px;
+  box-shadow: 0 4px 14px #054d4e28;
+  z-index: 1;
+  white-space: nowrap;
+}
+.pin:after {
+  content: '';
+  border: 7px solid transparent;
+  border-top-color: #007a6c;
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 7px);
+}
+.route-note {
+  width: calc(100% - 44px);
+  margin: 22px;
+  padding: 17px 19px;
+  background: var(--night-surface, #ffffffed);
+  border-radius: 13px;
+  border: 1px solid var(--night-edge, #daeae8);
+  box-shadow: 0 3px 15px #20635808;
+  z-index: 1;
+}
+.route-note .row {
+  gap: 9px;
+  color: var(--teal);
+}
+.route-note p {
+  margin: 7px 0 4px;
+}
+.route-note small {
+  font-size: 12px;
+}
+.flatplan {
+  position: absolute;
+  inset: 22% 10% 35%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: 1.3fr 0.65fr 1fr;
+  border: 6px solid var(--night-edge, #9bbebc);
+  background: var(--night-surface, white);
+  gap: 4px;
+  border-radius: 12px;
+  text-align: center;
+}
+.flatplan > * {
+  display: grid;
+  place-items: center;
+  color: var(--night-copy, #386568);
+}
+.flatplan button,
+.flatplan span {
+  background: var(--night-tint-blue, #ebf5f6);
+}
+.flatplan button:hover {
+  color: var(--teal);
+  background: var(--mint);
+}
+.flatplan button.picked {
+  background: var(--night-solid-brand, var(--teal));
+  color: white;
+}
+.flatplan b {
+  grid-column: 1/-1;
+  font-size: 13px;
+}
+.flatplan span.picked {
+  background: var(--night-tint-mint, #caf2e3);
+  color: var(--teal);
+}
+/* Login */
+.login {
+  display: grid;
+  grid-template-columns: 1.09fr 1fr;
+  min-height: 100svh;
+  background: var(--night-surface, white);
+}
+.login-art {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 6vh 12%;
+  background:
+    radial-gradient(ellipse at 90% 100%, #5dd3b8, transparent 60%),
+    linear-gradient(144deg, #ecfcf9 10%, #b3e8dd 82%);
+}
+.login-art .brand {
+  padding: 0;
+  font-size: 22px;
+  color: var(--night-title, #153839);
+  font-weight: 700;
+}
+.login-art h1 {
+  margin: 9vh 0 12px;
+  font-size: clamp(30px, 3.3vw, 54px);
+  color: var(--night-copy-mint, #174845);
+}
+.login-art p {
+  font-size: 16px;
+  color: var(--night-copy, #386562);
+}
+.complex {
+  width: 98%;
+  height: 53%;
+  object-fit: contain;
+  object-position: right bottom;
+  position: absolute;
+  bottom: 0;
+  right: -3%;
+  z-index: -1;
+}
+.login form {
+  width: min(76%, 404px);
+  margin: auto;
+  padding: 38px 0;
+  gap: 20px;
+}
+.login h2 {
+  font-size: 26px;
+}
+.login .tabs {
+  padding: 0;
+  gap: 36px;
+}
+.login .tabs button {
+  font-size: 16px;
+}
+.login input:not([type='date']) {
+  min-height: 46px;
+}
+.login .primary {
+  min-height: 45px;
+  margin-top: 7px;
+  font-size: 16px;
+}
+.login .hint {
+  margin: 0;
+  text-align: center;
+}
+.login summary {
+  cursor: pointer;
+  color: var(--mid);
+}
+.login .chips {
+  margin-top: 14px;
+  gap: 8px;
+}
+.login .secondary {
+  padding: 0 12px;
+  min-height: 32px;
+  font-size: 13px;
+}
+.login .link {
+  align-self: center;
+}
+
+/* Waiting room display */
+.screen {
+  min-height: 100svh;
+  background: #092735 radial-gradient(ellipse at 0% 0%, #135753, transparent 65%);
+  color: #e2f3f3;
+  padding: 2vh 4vw;
+  display: flex;
+  flex-direction: column;
+  gap: 3vh;
+  font-size: clamp(17px, 1.65vw, 38px);
+  font-variant-numeric: tabular-nums;
+}
+.screen .brand {
+  padding: 0;
+  gap: 14px;
+  font-size: 1.15em;
+  font-weight: 630;
+  color: white;
+}
+.screen .brand img {
+  background: var(--night-surface, white);
+  border-radius: 8px;
+  padding: 3px;
+  width: 1.5em;
+  height: 1.5em;
+}
+.screen > .row > span {
+  border-left: 1px solid #ffffff4d;
+  padding-left: 1.35em;
+  margin-left: 0.75em;
+  font-size: 0.95em;
+}
+.screen .row strong,
+.screen .row button {
+  color: white;
+}
+.screen .icon-btn:hover {
+  background: #ffffff22;
+}
+.screen section {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  flex: 1;
+  gap: 2.2vw;
+}
+.screen .calling,
+.screen .next {
+  display: flex;
+  flex-direction: column;
+  gap: 1.35vh;
+  padding: 2vw 2.5vw 3vw;
+  border: 1px solid #ffffff1c;
+  border-radius: 1em;
+  background: #ffffff0a;
+}
+.screen .next {
+  background: #0a223877;
+}
+.screen h1,
+.screen h2 {
+  font-size: 1.32em;
+  color: #f6ffff;
+  margin-bottom: 1.4vh;
+  font-weight: 540;
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.screen h2 span {
+  margin-left: auto;
+  font-size: 0.75em;
+  color: #b4ced9;
+}
+.screen .calling div,
+.screen .next div {
+  display: flex;
+  gap: 1.25em;
+  align-items: center;
+}
+.screen .calling div {
+  border-radius: 0.58em;
+  flex-wrap: wrap;
+  padding: 2.4vh 1.5vw;
+  background: #196161;
+  row-gap: 4px;
+  min-height: 12vh;
+}
+.screen .calling strong {
+  font-size: 1.85em;
+  color: #75f1ce;
+  line-height: 1.4;
+}
+.screen .calling b,
+.screen .next span:last-child {
+  margin-left: auto;
+  color: #d2eeee;
+  font-size: 0.95em;
+}
+.screen .calling div:first-of-type {
+  background: var(--night-tint-mint, #b8f7e6);
+  color: var(--night-copy-mint, #004a46);
+}
+.screen .calling div:first-of-type :is(strong, b) {
+  color: var(--night-copy-mint, #004a46);
+}
+.screen .next div {
+  border-bottom: 1px solid #ffffff14;
+  padding-bottom: 1.15vh;
+  min-height: 5.6vh;
+}
+.screen .next b {
+  color: white;
+  font-weight: 580;
+  font-size: 1.1em;
+}
+.screen > p {
+  text-align: center;
+  font-size: 0.85em;
+  margin: 0 0 1vh;
+  color: #bfdee2;
+}
+.screen > p.warning {
+  color: #ffeba0;
+  background: #721728;
+}

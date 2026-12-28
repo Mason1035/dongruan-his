@@ -1,0 +1,644 @@
+/* 收银台与扫码终端 */
+.cashier.el-dialog {
+  --el-dialog-margin-top: clamp(12px, 5vh, 66px);
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+.cashier .el-dialog__header {
+  padding-bottom: 16px;
+}
+.pay-content {
+  color: var(--text);
+  line-height: 1.6;
+}
+.pay-notice {
+  color: var(--night-copy-mint, #08756a);
+  background: var(--night-well, #effaf6);
+  border: 1px solid var(--night-edge, #d0f0e6);
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 13px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.pay-amount,
+.pay-result {
+  text-align: center;
+  margin: 24px 0;
+}
+.pay-amount strong,
+.pay-result strong,
+.pay-instructions strong {
+  display: block;
+  font-size: 36px;
+  color: var(--ink);
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 660;
+  margin: 3px 0 7px;
+}
+.pay-amount p,
+.pay-result h3,
+.pay-subhead {
+  font-size: 15px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.pay-subhead {
+  padding: 17px 0 12px;
+  border-top: 1px solid var(--line);
+}
+.pay-amount small,
+.pay-result small,
+.pay-instructions small,
+.pay-result p {
+  color: var(--mid);
+  font-size: 13px;
+  display: block;
+  margin: 5px 0;
+}
+.pay-choices {
+  display: grid;
+  gap: 9px;
+}
+.pay-choices button {
+  border-radius: 11px;
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  text-align: left;
+  border: 1px solid var(--night-edge, #dce6eb);
+  color: var(--ink);
+  background: var(--night-surface, white);
+  transition: background 0.16s;
+}
+.pay-choices button:hover {
+  border-color: var(--night-edge, #7fb9af);
+}
+.pay-choices button[aria-pressed='true'] {
+  border-color: var(--teal);
+  background: var(--night-well, #f5fcfa);
+  box-shadow: inset 0 0 0 0.4px var(--teal);
+}
+.pay-symbol {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: #628093;
+}
+.pay-symbol.WECHAT {
+  background: #08a86b;
+}
+.pay-symbol.ALIPAY {
+  background: #287add;
+}
+.pay-symbol.CASH {
+  background: #986b35;
+}
+.radio-dot {
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  background: var(--night-surface, #fff);
+  color: #fff;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--night-edge, #c7d6df);
+}
+.pay-choices button[aria-pressed='true'] .radio-dot {
+  background: var(--night-solid-brand, var(--teal));
+  border-color: var(--teal);
+}
+.cashier .el-dialog__footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 21px;
+}
+.cashier .el-dialog__footer .last {
+  margin-left: auto;
+}
+.pay-wait {
+  display: grid;
+  grid-template-columns: 202px 1fr;
+  gap: 29px;
+  margin: 25px 0 20px;
+  align-items: center;
+}
+.pay-wait.physical {
+  display: flex;
+  justify-content: center;
+  text-align: center;
+}
+.pay-wait.physical .row {
+  justify-content: center;
+}
+.pay-instructions strong {
+  font-size: 33px;
+  margin-top: 13px;
+}
+.pay-instructions p {
+  font-weight: 550;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.pay-instructions small {
+  max-width: 18em;
+  line-height: 1.55;
+  margin-top: 9px;
+}
+.pay-scan {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+}
+.pay-qr {
+  width: 196px;
+  height: 196px;
+  display: block;
+  border-radius: 12px;
+  outline: 1px solid var(--night-edge, #dce7e9);
+  outline-offset: 2px;
+}
+.pay-open {
+  display: inline-flex;
+  color: var(--teal);
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.pay-open:hover {
+  text-decoration: underline;
+}
+.pay-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 7px;
+  background: var(--night-well, #fff6e4);
+  color: var(--night-copy-amber, #94510d);
+  padding: 4px 10px;
+  font-size: 13px;
+  margin-top: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.pay-ref {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  align-items: center;
+  border-block: 1px solid var(--line);
+  padding: 12px 0;
+  color: var(--mid);
+  font-size: 12px;
+}
+.pay-ref span {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.pay-ref .link {
+  margin-left: auto;
+  font-size: 13px;
+}
+.pay-details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 9px 16px;
+  align-items: baseline;
+  font-size: 13px;
+  margin: 16px 0 0;
+  padding: 15px 0 0;
+  border-top: 1px dashed var(--night-edge, #c4d6dc);
+  color: var(--mid);
+}
+.pay-details dd {
+  margin: 0;
+  color: var(--ink);
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.pay-result .pay-icon {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  color: var(--teal);
+  background: var(--mint);
+  margin: 6px auto 12px;
+}
+.pay-result .stopped {
+  color: var(--orange);
+  background: var(--night-well, #fff4e1);
+}
+.pay-result h2 {
+  color: var(--ink);
+  font-size: 19px;
+}
+.pay-result b {
+  display: block;
+  margin-top: 12px;
+}
+.cashier .ticket-box {
+  margin: 14px 0 2px;
+  padding: 14px 20px;
+}
+.cashier .ticket-box dl {
+  margin: 11px 0 0;
+  gap: 5px 13px;
+  font-size: 13px;
+}
+.cashier .ticket-box strong {
+  font-size: 38px;
+}
+.pin-tip {
+  font-size: 13px;
+  color: var(--orange);
+  margin: 12px 0 0;
+}
+.wallet-page {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 30px 18px 8vh;
+  background: linear-gradient(165deg, #dcf4ee, transparent 60%), #f5f9fa;
+}
+.wallet-wrap {
+  width: min(430px, 100%);
+  min-width: 0;
+}
+.wallet-wrap .panel {
+  padding: 24px 25px 28px;
+  border-radius: 20px;
+  box-shadow: 0 14px 40px #1e695310;
+}
+.wallet-wrap > p {
+  margin: 18px auto 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--mid);
+}
+.wallet-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 auto 20px;
+  font-size: 19px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.wallet-brand img {
+  width: 31px;
+}
+.wallet-brand span {
+  margin-left: auto;
+  color: var(--mid);
+  font-size: 13px;
+  font-weight: 500;
+}
+.wallet-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+.wallet-actions button {
+  min-height: 46px;
+}
+.gateway-ref {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--mid);
+}
+.pay-channel {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 13px;
+}
+@media (max-width: 600px) {
+  .cashier.el-dialog {
+    --el-dialog-padding-primary: 17px;
+    --el-dialog-margin-top: 12px;
+  }
+  .pay-wait {
+    display: flex;
+    align-items: center;
+    flex-direction: column-reverse;
+    gap: 12px;
+    margin: 14px 0;
+  }
+  .pay-instructions {
+    text-align: center;
+  }
+  .pay-instructions .row {
+    justify-content: center;
+  }
+  .pay-instructions .pay-symbol {
+    height: 26px;
+    width: 26px;
+    border-radius: 7px;
+  }
+  .pay-instructions strong {
+    font-size: 29px;
+    margin: 4px 0;
+  }
+  .pay-instructions small {
+    max-width: none;
+    font-size: 12px;
+    margin: 6px auto;
+  }
+  .pay-qr {
+    width: 158px;
+    height: 158px;
+  }
+  .pay-ref {
+    gap: 3px 6px;
+  }
+  .pay-ref span {
+    max-width: 65%;
+  }
+  .pay-countdown {
+    margin-top: 7px;
+  }
+  .cashier .el-dialog__footer {
+    gap: 7px;
+    padding-top: 14px;
+  }
+  .cashier .el-dialog__footer button {
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+  .cashier .el-dialog__footer .link {
+    padding-inline: 0;
+  }
+  .wallet-wrap .panel {
+    padding: 18px 17px 20px;
+  }
+  .pay-details {
+    font-size: 12px;
+    gap: 6px 12px;
+  }
+}
+@media print {
+  body:has(.cashier) .el-overlay:not(:has(.cashier)),
+  .cashier .el-dialog__footer,
+  .cashier .pay-ref button {
+    display: none !important;
+  }
+  body:has(.cashier) > #app {
+    display: none !important;
+  }
+  .cashier .pay-details {
+    font-size: 11px;
+  }
+  .cashier .ticket-box,
+  .cashier .pay-details,
+  .cashier .pay-result {
+    break-inside: avoid;
+  }
+  .cashier .pay-result .pay-icon {
+    display: none;
+  }
+  .cashier .pay-result p {
+    color: var(--ink);
+  }
+  .encounter .visit-steps,
+  .encounter .buttonrow button {
+    display: none !important;
+  }
+  .encounter .lines article {
+    padding: 8px 0;
+    margin: 0;
+    border: 0;
+    border-bottom: 1px dashed #ccd6db;
+    line-height: 1.35;
+    break-inside: avoid;
+  }
+  .encounter .gateway-ref {
+    margin-top: 1px;
+    font-size: 10px;
+  }
+  .encounter .lines .row {
+    margin: 0;
+  }
+  .pay-notice {
+    display: block;
+    color: var(--teal);
+  }
+}
+
+.slip-tip {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--night-copy-mint, #075c52);
+  font-weight: 550;
+  margin: 8px 0;
+}
+.cashier .qr-toggle {
+  display: none;
+}
+@media screen and (max-width: 600px) {
+  .cashier.el-dialog {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
+    width: min(calc(100% - 18px), 490px) !important;
+  }
+  .cashier .el-dialog__body {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .cashier .el-dialog__footer {
+    flex-shrink: 0;
+    justify-content: flex-end;
+  }
+  .cashier .el-dialog__footer button {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .cashier .qr-toggle {
+    display: inline-flex;
+    min-height: 40px;
+  }
+  .cashier .pay-open {
+    min-height: 40px;
+    font-size: 14px;
+  }
+  .cashier .pay-scan:not(.expanded) .pay-qr {
+    display: none;
+  }
+  .cashier .pay-scan:not(.expanded) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 18px;
+  }
+  .cashier .pay-amount small {
+    font-size: 15px;
+  }
+  .cashier .pay-amount {
+    margin-block: 13px;
+  }
+  .cashier .pay-instructions small {
+    font-size: 14px;
+  }
+  .cashier .pay-ref .link {
+    min-height: 40px;
+  }
+  .cashier .pay-ref {
+    padding: 4px 0;
+  }
+}
+@media screen and (max-width: 365px) {
+  .cashier .el-dialog__footer {
+    gap: 4px;
+  }
+  .cashier .el-dialog__footer button {
+    padding-inline: 7px;
+  }
+}
+
+.cashier-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.cashier-title .large-type {
+  margin-left: auto;
+  font-size: 15px;
+}
+.cashier .pay-person {
+  margin-top: 10px;
+  padding: 10px 12px;
+  font-size: 15px;
+  background: var(--night-well, #f0f6fa);
+  border: 1px solid var(--night-edge, #d9e6ed);
+  color: var(--night-title, #173e53);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.cashier .pay-person div {
+  display: flex;
+  align-items: center;
+  gap: 2px 9px;
+  flex-wrap: wrap;
+}
+.cashier .pay-person b {
+  font-weight: 530;
+  margin-left: auto;
+}
+.cashier .pay-person.proxy {
+  background: var(--night-well, #fff6df);
+  border-color: var(--night-edge-amber, #f6d696);
+  color: var(--night-copy-amber, #6d3d02);
+}
+.cashier .pay-person.proxy span {
+  background: #7b4300;
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-weight: 600;
+  color: white;
+}
+.cashier .pay-result .no-charge {
+  color: var(--night-copy-amber, #664014);
+}
+.care-large .cashier .pay-person {
+  font-size: 17px;
+}
+@media screen and (max-width: 490px) {
+  .cashier.patient-checkout .el-dialog__header {
+    padding-bottom: 9px;
+  }
+  .cashier.patient-checkout .el-dialog__headerbtn {
+    height: 44px;
+    width: 44px;
+    top: 15px;
+    right: 7px;
+  }
+  .cashier .pay-person {
+    line-height: 1.45;
+    padding: 8px 10px;
+  }
+  .cashier .pay-notice {
+    padding: 7px 8px;
+  }
+  .cashier.pay-awaiting .el-dialog__footer {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    padding-top: 10px;
+  }
+  .cashier.pay-awaiting .el-dialog__footer > button {
+    width: 100%;
+    margin: 0;
+    min-height: 44px;
+    justify-content: center;
+    white-space: nowrap;
+    border-radius: 10px;
+  }
+  .cashier.pay-awaiting .el-dialog__footer .link {
+    border: 1px solid var(--line);
+  }
+  .cashier.pay-awaiting .el-dialog__footer .primary {
+    grid-column: 1 / -1;
+    min-height: 48px;
+  }
+  .cashier .pay-ref {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .cashier .pay-ref span {
+    max-width: 100%;
+  }
+}
+@media screen and (max-width: 365px) {
+  .cashier.el-dialog {
+    --el-dialog-padding-primary: 13px;
+  }
+  .cashier .pay-wait {
+    margin-block: 10px;
+    gap: 6px;
+  }
+  .cashier .pay-ref {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .cashier .pay-ref span {
+    flex-basis: 100%;
+    order: 2;
+    text-align: center;
+  }
+  .cashier .pay-instructions .pay-countdown {
+    margin-top: 4px;
+  }
+}
+@media print {
+  .cashier-title .large-type,
+  .cashier .pay-person {
+    display: none;
+  }
+}

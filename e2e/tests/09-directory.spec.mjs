@@ -1,0 +1,51 @@
+import { test, expect } from '@playwright/test'
+import { loginViaUI, apiOk } from './helpers.mjs'
+
+test('目录 · 运营可停用和恢复科室与收费项目，门诊医生只看到使用中的项目', async ({ page, context }) => {
+  await loginViaUI(page, '/admin', 'M001', 'Demo-2026-M001')
+  const doctor = await context.newPage()
+  await loginViaUI(doctor, '/workbench', 'D001', 'Demo-2026-D001')
+  const click = (where, name) => where.getByRole('button', { name, exact: true }).click({ timeout: 7000 })
+  const open = async (name) => page.getByRole('link', { name, exact: true }).click()
+  const dialog = page.locator('.el-dialog:visible')
+  const change = async (action, kind) => {
+    await click(dialog, action + kind)
+    await click(page.locator('.el-message-box:visible'), '确认' + action)
+    await expect(dialog).toHaveCount(0)
+  }
+  const suffix = String(Date.now()).slice(-6)
+  const dept = '综合门诊' + suffix,
+    item = '演示检验' + suffix
+  await open('科室与医生')
+  await click(page, '新增科室')
+  await dialog.getByLabel('科室名称').fill(dept)
+  await click(dialog, '保存')
+  const entry = page.locator('.units button').filter({ hasText: dept })
+  await entry.click()
+  await page.setViewportSize({ width: 360, height: 800 })
+  expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+  await change('停用', '门诊科室')
+  await expect(entry).toContainText('已停用')
+  await entry.click()
+  await expect(dialog.getByLabel('科室名称')).toBeDisabled()
+  await change('恢复', '门诊科室')
+  await expect(entry).not.toContainText('已停用')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await open('收费项目')
+  await click(page, '新增项目')
+  await dialog.getByLabel('项目名称').fill(item)
+  await click(dialog, '保存')
+  const row = page.locator('.manage tbody tr').filter({ hasText: item })
+  const available = async () =>
+    (await apiOk(doctor, 'workbench', '/board')).services.some((s) => s.name === item)
+  await expect(row).toBeVisible()
+  expect(await available()).toBe(true)
+  await click(row, '管理')
+  await change('停用', '收费项目')
+  await expect(row).toContainText('已停用')
+  expect(await available()).toBe(false)
+  await click(row, '恢复')
+  await change('恢复', '收费项目')
+  await expect(row).not.toContainText('已停用')
+  expect(await available()).toBe(true)
+})

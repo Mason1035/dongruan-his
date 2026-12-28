@@ -1,0 +1,50 @@
+@media screen {
+  .grid-options,.grid-selection,.grid-columns,.grid-head,.grid-head button,.grid-columns label,.grid-check {display:flex;align-items:center}
+  .dr-work .toolbar:has(.grid-options) {flex-wrap:wrap}
+  .dr-work .toolbar:has(.grid-options) .finder {flex:1 1 220px;min-width:178px;max-width:420px}
+  .grid-options {gap:8px 14px;flex-wrap:wrap;font-size:13px;min-width:0}
+  .dr-work .grid-options>button.secondary {font-size:13px;padding-inline:10px}
+  .grid-selection,.grid-columns {flex-wrap:wrap;gap:8px 16px;padding:6px 10px;border-radius:6px;background:var(--wash);color:var(--text);min-width:0}
+  .grid-selection strong {color:var(--action)}
+  .grid-columns {flex-basis:100%;background:var(--well);border:1px solid var(--line)}
+  .grid-head {gap:6px}
+  .grid-head button {gap:5px;text-align:left;color:inherit;line-height:1.45;font-size:13px;font-weight:600;white-space:nowrap}
+  .grid-head button svg {color:var(--mid)}
+  .grid-head button:is(:hover,:focus-visible),th[aria-sort] .grid-head button,th[aria-sort] .grid-head button svg {color:var(--action)}
+  .grid-columns label {cursor:pointer;gap:6px;min-height:28px}
+  .grid-check {display:inline-flex;cursor:pointer;justify-content:center;vertical-align:middle;margin-left:-5px;width:24px;height:24px;flex:none}
+  .dr-work .grid-check input,.dr-work .grid-columns input {margin:0;opacity:1;inline-size:16px;block-size:16px;accent-color:var(--brand);cursor:pointer;box-shadow:none;min-height:0}
+  .grid-data td>.grid-check {margin-right:6px}
+  .grid-data tr:has(.grid-check input:checked)>td {background:var(--wash)}
+  .grid-data th,.grid-data td {background-clip:padding-box}
+}
+@media screen and (min-width:769px) {
+  .dr-work .grid-data {border-collapse:separate;border-spacing:0;width:100%}
+  .dr-work .scroll:has(>.grid-data) {isolation:isolate;overflow:auto;max-height:max(312px,calc(100dvh - 382px));scrollbar-width:thin;scroll-padding:44px 138px 20px 110px}
+  .grid-data thead th {position:sticky;top:0;z-index:2}
+  .dr-work .grid-data :is(th,td){padding-inline:12px}
+  .dr-work .grid-data th {padding-block:6px}
+  .dr-work .grid-data td {background:var(--surface)}
+  .grid-data.grid-fixed tr>:is(:first-child,:last-child) {position:sticky;z-index:1}
+  .grid-data.grid-fixed tr>:first-child {left:0;box-shadow:1px 0 0 var(--line)}
+  .grid-data.grid-fixed tr>:last-child {right:0;box-shadow:-1px 0 0 var(--line)}
+  .grid-data.grid-fixed thead tr>:is(:first-child,:last-child) {z-index:3}
+  .grid-data td:first-child small {margin-left:25px}
+  .dr-work .grid-data tr:has(.grid-check input:checked)>td {background:var(--wash)}
+  .dr-work .grid-data tr:hover>td {background:var(--wash)}
+  .grid-data tr td .actions {white-space:nowrap}
+  .dr-work .panel:has(.grid-options)>.tabs {overflow:auto;scrollbar-width:thin;flex-wrap:nowrap}
+  .dr-work .panel:has(.grid-options)>.tabs button {flex:none}
+}
+@media screen and (max-width:768px) {
+  .dr-work .grid-columns label,.dr-work .grid-check,.dr-work .grid-options :is(button.link,button.secondary){min-height:44px}
+  .dr-work .grid-check {width:34px;margin:-10px 0 -10px -6px}
+  .dr-work .grid-check input,.dr-work .grid-columns input {inline-size:19px;block-size:19px}
+  .dr-work .grid-options {flex-wrap:wrap}
+  .dr-work .grid-columns,.dr-work .grid-selection {width:100%;gap:4px 12px}
+  .grid-data .grid-head button {min-height:38px}
+  .dr-work .scroll:has(>.grid-data) {overflow-x:auto}
+  .dr-work .grid-options>button.secondary {min-width:100px}
+}
+@media print {.grid-options,.grid-check,.grid-head svg {display:none!important}}
+

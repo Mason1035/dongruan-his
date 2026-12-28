@@ -1,0 +1,171 @@
+package cn.dongruan.his;
+
+import static cn.dongruan.his.common.Domain.*;
+import static cn.dongruan.his.common.Domain.Role.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.time.*;
+import java.security.SecureRandom;
+import jakarta.servlet.http.*;
+import org.springframework.http.ResponseCookie;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.scheduling.annotation.*;
+
+@Component
+@EnableScheduling
+public class Access {
+    @Autowired IdentityDirectory identities;
+    @Autowired HttpServletResponse response;
+    public record Signed(String token, Actor actor) {}
+
+    // A checkout belongs to a login session, not to every person sharing a teaching role.
+    record Session(Actor actor, Instant until, String id, String portal) {}
+
+    @Autowired LoginSessions sessions;
+    private static final int LOGIN_SECONDS = 90 * 60;
+    private final Map<String, Deque<Instant>> attempts = new ConcurrentHashMap<>();
+    private final SecureRandom random = new SecureRandom();
+
+    public final boolean demo;
+    public final boolean sample;
+
+    public Access(Environment env, @Value("${his.demo}") boolean demo, @Value("${his.sample}") boolean sample,
+            @Value("${his.admin-key}") String adminKey) {
+        this.sample = sample;
+        // A proxy or a mistaken profile must not turn a production schema into a public demo.
+        this.demo = demo && env.matchesProfiles("local") && !env.matchesProfiles("mysql")
+                && env.getProperty("spring.datasource.url", "").startsWith("jdbc:h2:mem:")
+                && "127.0.0.1".equals(env.getProperty("server.address"));
+        if (demo && !this.demo)
+            throw new IllegalArgumentException("预置演示密码只允许本机内存模式");
+        if (!this.demo
+                && (adminKey.strip().length() < 14 || !adminKey.equals(adminKey.strip())
+                        || adminKey.length() > 100))
+            throw new IllegalArgumentException("请为服务器设置至少 14 位的 HIS_ADMIN_PASSWORD");
+    }
+
+    public Actor current(HttpServletRequest r) {
+        return session(r).actor();
+    }
+
+    boolean active(Session s) {
+        return sessions.active(s);
+    }
+
+    // Web tabs retain only a selector. A per-login HttpOnly cookie carries the secret.
+    // Explicit API clients without X-Portal use a separate bearer session.
+    private String portal(HttpServletRequest r) {
+        return Objects.toString(r.getHeader("X-Portal"), "");
+    }
+
+    private void cookie(HttpServletRequest r, String selector, String value, int age) {
+        response.addHeader("Set-Cookie",
+                ResponseCookie.from("dr_" + selector, value)
+                        .httpOnly(true)
+                        .secure(r.isSecure() || "https".equals(r.getHeader("X-Forwarded-Proto")))
+                        .sameSite("Strict")
+                        .path("/api")
+                        .maxAge(age)
+                        .build()
+                        .toString());
+    }
+
+    private String key(HttpServletRequest r) {
+        String id = Objects.toString(r.getHeader("X-Session"), "");
+        if (portal(r).isEmpty())
+            return id;
+        if (id.matches("[A-Za-z0-9_-]{16}") && r.getCookies() != null)
+            for (Cookie c : r.getCookies())
+                if (c.getName().equals("dr_" + id))
+                    return id + "." + c.getValue();
+        return "";
+    }
+
+    Session session(HttpServletRequest r) {
+        Session s = sessions.read(key(r), portal(r));
+        if (s == null)
+            throw new Fault(401, "请重新登录");
+        return s;
+    }
+
+    Session logout(HttpServletRequest r) {
+        Session s = sessions.read(key(r), portal(r));
+        if (s == null)
+            return null;
+        sessions.remove(s.id());
+        if (!s.portal().isEmpty())
+            cookie(r, r.getHeader("X-Session"), "", 0);
+        identities.log(s.actor().signature(), "退出登录");
+        return s;
+    }
+
+    String nonce(int n) {
+        byte[] key = new byte[n];
+        random.nextBytes(key);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(key);
+    }
+
+    synchronized Signed grant(Actor a, HttpServletRequest request) {
+        String portal = portal(request);
+        String target = switch (a.role()) {
+            case ADMIN, MANAGER -> "admin";
+            case PATIENT -> "patient";
+            default -> "workbench";
+        };
+        if (!portal.isEmpty() && !portal.equals(target))
+            throw new Fault(403, "此账号不属于当前入口");
+        String secret = nonce(32);
+        String selector = portal.isEmpty() ? secret : nonce(12);
+        String id = portal.isEmpty() ? secret : selector + "." + secret;
+        sessions.save(id,portal,a,LOGIN_SECONDS);
+        if (!portal.isEmpty())
+            cookie(request, selector, secret, LOGIN_SECONDS);
+        identities.log(a.signature(), "登录 · " + target);
+        return new Signed(selector, a);
+    }
+
+    // Removing a grant must also end its open delegated sessions, even if the two cards link again.
+    void revokeDelegation(long owner, long member) {
+        sessions.revokeDelegation(owner,member);
+    }
+
+    public void limit(String key, int max) {
+        Deque<Instant> q = attempts.computeIfAbsent(key, k -> new ArrayDeque<>());
+        synchronized (q) {
+            Instant now = Instant.now();
+            while (!q.isEmpty() && q.peek().isBefore(now.minusSeconds(60))) q.removeFirst();
+            if (q.size() >= max)
+                throw new Fault(429, "请求较多，请一分钟后再试");
+            q.addLast(now);
+        }
+    }
+
+    @Scheduled(fixedDelay = 60000)
+    void expire() {
+        Instant now = Instant.now();
+        sessions.expire(now);
+        attempts.values().removeIf(q -> {
+            synchronized (q) {
+                return q.isEmpty() || q.peekLast().isBefore(now.minusSeconds(60));
+            }
+        });
+    }
+
+    public Signed login(Login l, HttpServletRequest req) {
+        String account = required(l.account(), 24, "工号或就诊卡号").toUpperCase(Locale.ROOT);
+        if (account.equals("ADMIN"))
+            account = "ROOT";
+        limit("login:" + req.getRemoteAddr(), 100);
+        limit("account:" + account, 16);
+        Actor actor = identities.authenticate(account, required(l.password(), 72, "密码"));
+        if (actor != null) {
+            attempts.remove("account:" + account);
+            return grant(actor, req);
+        }
+        identities.log("未认证", "登录失败");
+        throw new Fault(401, "账号或密码不正确");
+    }
+}

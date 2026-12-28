@@ -1,0 +1,263 @@
+package cn.dongruan.his;
+
+import static cn.dongruan.his.common.Domain.*;
+import static cn.dongruan.his.common.Domain.Role.*;
+import static cn.dongruan.his.RegistrationService.PASSWORDS;
+import cn.dongruan.his.common.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.scheduling.annotation.Scheduled;
+
+@RestController
+@RequestMapping("/api/account")
+public class AccountController {
+    private final Access access;
+    private final LoginSessions sessions;
+    private final PatientMapper patients;
+    private final IdentityDirectory directory;
+    private final HttpServletRequest request;
+    private final PaymentService payments;
+    private final JdbcTemplate db;
+    private final SubmissionMapper submissions;
+    private final Map<String, Invitation> invites = new ConcurrentHashMap<>();
+
+    AccountController(Access access, PatientMapper patients, IdentityDirectory directory,
+            HttpServletRequest request, PaymentService payments, JdbcTemplate db,
+            SubmissionMapper submissions, LoginSessions sessions) {
+        this.sessions = sessions;
+        this.access = access;
+        this.patients = patients;
+        this.directory = directory;
+        this.request = request;
+        this.payments = payments;
+        this.db = db;
+        this.submissions = submissions;
+    }
+
+    public record SignUp(String name, String gender, int age, String password, boolean confirmed) {}
+    public record Recover(long card, String code, String password) {}
+    public record ChangeSecret(String original, String password) {}
+    public record Link(String code) {}
+    public record Reissue(long card, String name, String reason, boolean confirmed, String requestKey) {}
+    public record Member(long card) {}
+    public record Card(long id, String name) {}
+    private record Invitation(long member, Instant expires, int revision) {}
+
+    private Actor owner() {
+        Actor a = access.current(request);
+        if (a.role() != PATIENT || !a.patientId().equals(a.ownerId()))
+            throw new Fault(403, "请使用本人就诊卡管理授权");
+        return a;
+    }
+
+    private RestBean<Object> ok(Object o) {
+        return new RestBean<>(o);
+    }
+
+    @PostMapping("/register")
+    @Transactional
+    public RestBean<Object> register(@RequestBody SignUp form) {
+        access.limit("register:" + request.getRemoteAddr(), 10);
+        check(form.confirmed(), "请确认使用模拟身份");
+        Patient p = new Patient();
+        p.realName = required(form.name(), 30, "姓名");
+        check(form.age() >= 0 && form.age() <= 120
+                        && ("男".equals(form.gender()) || "女".equals(form.gender())),
+                "请检查性别与年龄");
+        p.age = form.age();
+        p.gender = form.gender();
+        p.createdAt = LocalDateTime.now();
+        p.pinDigest = IdentityDirectory.password(form.password());
+        patients.addPatient(p);
+        directory.log("就诊卡 " + p.id, "自助建卡 · 模拟身份确认");
+        // A newly allocated card cannot have a secret or delegated access yet.
+        // Insert directly so concurrent signups never update the same missing-key gap in InnoDB.
+        String code = access.nonce(18);
+        db.update(
+                "INSERT INTO card_security(card_id,recovery_hash) VALUES(?,?)", p.id, PASSWORDS.encode(code));
+        return ok(Map.of("card", p.id, "code", code));
+    }
+
+    private RestBean<Object> rotate(long card) {
+        String code = access.nonce(18);
+        String digest = PASSWORDS.encode(code);
+        if (db.update("UPDATE card_security SET recovery_hash=?, revision=revision+1 WHERE card_id=?", digest,
+                    card)
+                == 0)
+            db.update("INSERT INTO card_security(card_id,recovery_hash) VALUES(?,?)", card, digest);
+        db.update("DELETE FROM demo_phone WHERE card_id=?", card);
+        db.update("DELETE FROM family_grant WHERE member_id=? OR owner_id=?", card, card);
+        access.revokeDelegation(0, card);
+        access.revokeDelegation(card, 0);
+        return ok(Map.of("card", card, "code", code));
+    }
+
+    // Reissue credentials in person. The immutable clinical identifier and all past records stay put.
+    @PostMapping("/reissue")
+    @Transactional
+    public RestBean<Object> reissue(@RequestBody Reissue form) {
+        Actor a = access.current(request);
+        a.require(ADMIN);
+        access.limit("reissue:" + a.account(), 8);
+        String name = required(form.name(), 30, "姓名");
+        String reason = required(form.reason(), 20, "补发原因");
+        check(form.card() > 0 && form.confirmed()
+                        && Set.of("恢复码遗失", "凭据疑似泄露", "窗口补卡").contains(reason),
+                "请当面核对就诊人和补发原因");
+        submissions.gate();
+        submissions.claim(required(form.requestKey(), 80, "请求编号"));
+        db.queryForList(
+                "SELECT revision FROM card_security WHERE card_id=? FOR UPDATE", Integer.class, form.card());
+        var names = db.queryForList(
+                "SELECT real_name FROM patient WHERE id=? FOR UPDATE", String.class, form.card());
+        check(names.size() == 1 && name.equals(names.get(0)), "姓名与卡号不匹配，请重新核对");
+        // Only the recovery path can set the next login password. The operator never knows it.
+        check(db.update("UPDATE patient SET pin_digest=? WHERE id=?", PASSWORDS.encode(access.nonce(32)),
+                      form.card())
+                        == 1,
+                "就诊卡已更新，请重新核对");
+        directory.log(a.signature(), "补发就诊凭据 · 卡号 " + form.card() + " · " + reason);
+        return rotate(form.card());
+    }
+
+    @PostMapping("/recover")
+    @Transactional
+    public RestBean<Object> recover(@RequestBody Recover form) {
+        access.limit("recover:" + request.getRemoteAddr(), 6);
+        var rows = db.queryForList("SELECT recovery_hash FROM card_security WHERE card_id=? FOR UPDATE",
+                String.class, form.card());
+        if (rows.isEmpty() || !PASSWORDS.matches(required(form.code(), 32, "恢复码"), rows.get(0)))
+            throw new Fault(403, "就诊卡或恢复码无效");
+        db.update("UPDATE patient SET pin_digest=? WHERE id=?", IdentityDirectory.password(form.password()),
+                form.card());
+        directory.log("就诊卡 " + form.card(), "重置密码并撤回授权");
+        return rotate(form.card());
+    }
+
+    @PostMapping("/password")
+    @Transactional
+    public RestBean<Object> password(@RequestBody ChangeSecret change) {
+        Actor a = access.current(request);
+        access.limit("secret:" + a.account(), 6);
+        String currentHash = null;
+        if (a.role() == PATIENT) {
+            owner();
+            db.queryForList("SELECT revision FROM card_security WHERE card_id=? FOR UPDATE", Integer.class,
+                    a.patientId());
+            currentHash = db.queryForObject(
+                    "SELECT pin_digest FROM patient WHERE id=? FOR UPDATE", String.class, a.patientId());
+        }
+        String previous = required(change.original(), 72, "原密码");
+        Actor verified = directory.authenticate(a.account(), previous);
+        if (verified == null || !verified.equals(a)
+                || (currentHash != null && !PASSWORDS.matches(previous, currentHash)))
+            throw new Fault(403, "原密码不正确");
+        check(!previous.equals(clean(change.password(), 72, "新密码")), "请使用其他密码");
+        String digest = IdentityDirectory.password(change.password());
+        directory.log(a.signature(), "修改密码");
+        if (a.role() == PATIENT) {
+            check(db.update("UPDATE patient SET pin_digest=? WHERE id=? AND pin_digest=?", digest,
+                          a.patientId(), currentHash)
+                            == 1,
+                    "卡片已变更");
+            return rotate(a.patientId());
+        }
+        check(db.update("UPDATE staff_account SET secret_hash=?,revision=revision+1 WHERE staff_no=? AND "
+                        + "revision=?",
+                      digest, a.account(), a.revision())
+                        == 1,
+                "账号已更新");
+        return ok(true);
+    }
+
+    @GetMapping("/family")
+    public RestBean<Object> family() {
+        Actor a = access.current(request);
+        if (a.role() != PATIENT)
+            throw new Fault(403, "仅患者可访问");
+        var cards =
+                db.query("""
+             SELECT id,real_name FROM patient WHERE id=? OR id IN
+             (SELECT member_id FROM family_grant WHERE owner_id=?) ORDER BY id
+             """, (rs, n) -> new Card(rs.getLong(1), rs.getString(2)), a.ownerId(), a.ownerId());
+        var trustees = db.query("""
+             SELECT id,real_name FROM patient WHERE id IN
+             (SELECT owner_id FROM family_grant WHERE member_id=?) ORDER BY id
+             """, (rs, n) -> new Card(rs.getLong(1), rs.getString(2)), a.ownerId());
+        return ok(Map.of("cards", cards, "trustees", trustees));
+    }
+
+    @Scheduled(fixedDelay = 60000)
+    void cleanup() {
+        invites.values().removeIf(i -> !i.expires().isAfter(Instant.now()));
+    }
+
+    @PostMapping("/invite")
+    public RestBean<Object> invite() {
+        Actor a = owner();
+        access.limit("invite:" + a.account(), 4);
+        String code = access.nonce(12);
+        invites.values().removeIf(i -> i.member() == a.patientId());
+        invites.put(code, new Invitation(a.patientId(), Instant.now().plusSeconds(300), a.revision()));
+        return ok(code);
+    }
+
+    @PostMapping("/link")
+    @Transactional
+    public RestBean<Object> link(@RequestBody Link input) {
+        Actor a = owner();
+        access.limit("link:" + a.account(), 8);
+        var invite = invites.remove(required(input.code(), 32, "家人授权码"));
+        check(invite != null && invite.expires().isAfter(Instant.now()) && invite.member() != a.ownerId(),
+                "请核对家人授权码或重新生成");
+        long member = invite.member();
+        // Lock both cards in the same order as other link requests. A credential rotation
+        // concurrent with the invitation must not resurrect a revoked grant.
+        for (long card : new long[] {Math.min(member, a.ownerId()), Math.max(member, a.ownerId())}) {
+            var revisions = db.queryForList(
+                    "SELECT revision FROM card_security WHERE card_id=? FOR UPDATE", Integer.class, card);
+            int expected = card == member ? invite.revision() : a.revision();
+            check((revisions.isEmpty() ? 0 : revisions.get(0)) == expected, "授权已失效");
+        }
+        db.update("INSERT INTO family_grant VALUES(?,?,CURRENT_TIMESTAMP)", a.ownerId(), member);
+        directory.log(a.signature(), "绑定家人卡 " + member);
+        return ok(true);
+    }
+
+    @DeleteMapping("/family/{card}")
+    @Transactional
+    public RestBean<Object> revoke(
+            @PathVariable long card, @RequestParam(defaultValue = "false") boolean trustee) {
+        Actor a = owner();
+        db.update("DELETE FROM family_grant WHERE owner_id=? AND member_id=?", trustee ? card : a.ownerId(),
+                trustee ? a.ownerId() : card);
+        access.revokeDelegation(trustee ? card : a.ownerId(), trustee ? a.ownerId() : card);
+        directory.log(a.signature(), "解除家庭授权 " + card);
+        return ok(true);
+    }
+
+    @PostMapping("/switch")
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public RestBean<Object> select(@RequestBody Member input) {
+        var session = access.session(request);
+        Actor a = session.actor();
+        if (a.role() != PATIENT)
+            throw new Fault(403, "仅患者可访问");
+        if (!a.ownerId().equals(input.card())
+                && db.queryForList("SELECT member_id FROM family_grant WHERE owner_id=? AND member_id=? FOR UPDATE",
+                           Long.class, a.ownerId(), input.card()).isEmpty())
+            throw new Fault(403, "未获得该就诊人授权");
+        // Match the grant -> session order used on revocation. The same old tab
+        // can only rotate its session once, even when two cards are tapped at once.
+        sessions.lockActive(session);
+        Actor next = directory.patient(a.ownerId(), found(patients.patient(input.card())), a.revision());
+        payments.detach(access.logout(request));
+        directory.log(a.signature(), "切换就诊卡 " + input.card());
+        return ok(access.grant(next, request));
+    }
+}

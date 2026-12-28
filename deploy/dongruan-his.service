@@ -1,0 +1,25 @@
+[Unit]
+Description=Dongruan outpatient teaching service
+After=network.target mysql.service mysqld.service
+StartLimitIntervalSec=120
+StartLimitBurst=6
+
+[Service]
+Type=simple
+User=dongruan-his
+Group=dongruan-his
+WorkingDirectory=/opt/dongruan-his
+EnvironmentFile=/etc/dongruan-his/server.env
+ExecStart=/usr/bin/java -Xms128m -Xmx512m -Dfile.encoding=UTF-8 -jar /opt/dongruan-his/dongruan-his.jar --spring.profiles.active=mysql --server.address=127.0.0.1 --his.demo=false
+Restart=on-failure
+RestartSec=8
+SuccessExitStatus=143
+TimeoutStopSec=40
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,80 @@
+import { test, expect } from '@playwright/test'
+import { apiOk, loginViaUI } from './helpers.mjs'
+import { readFile } from 'node:fs/promises'
+
+test('交班 · 小屏核对、现金差异、日结 CSV、保存后重新下载和打印', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await loginViaUI(page, '/workbench', 'R001', 'Demo-2026-R001')
+  const btn = (name) => page.getByRole('button', { name, exact: true })
+  await btn('收支流水').click()
+  const day = (await apiOk(page, 'workbench', '/board')).today
+  const ledger = await apiOk(page, 'workbench', '/receipts?day=' + day)
+  const amount = ledger.filter((r) => r.payChannel === 'CASH').reduce((v, r) => v + r.amount, 0)
+  const payments = new Set(ledger.filter((r) => r.amount >= 0).map((r) => r.bundleNo || '#' + r.id))
+  const net = ledger.reduce((v, r) => v + r.amount, 0)
+  await btn('日结核对').click()
+  const modal = page.locator('.daily-closing:visible')
+  await btn('我的经办').click()
+  await expect(modal.locator('.daily-sheet header')).toContainText('本工号 R001')
+  await btn('我的原单').click()
+  await expect(modal.locator('.scope-tip')).toContainText('退款归原收款人')
+  await expect(modal.locator('.daily-sheet header')).toContainText('原收款工号 R001')
+  await btn('全院').click()
+  await modal.getByLabel('实点现金净额').fill(((amount - 14) / 100).toFixed(2))
+  await expect(modal.locator('.cash-check strong')).toContainText('少收')
+  await expect(btn('保存交班记录')).toBeDisabled()
+  await modal.getByLabel('交班说明').fill('教学复点，少十四分')
+  await btn('保存交班记录').click()
+  await expect(modal.locator('.matched')).toContainText('已保存交班单')
+  const [snapshot] = await apiOk(page, 'workbench', '/receipts/reconciliations?day=' + day + '&scope=ALL')
+  expect(snapshot.differenceFen).toBe(-14)
+  expect(snapshot.paymentCount).toBe(payments.size)
+  expect(snapshot.paidFen - snapshot.refundedFen).toBe(net)
+  const getFile = async (name) => {
+    const [d] = await Promise.all([page.waitForEvent('download', { timeout: 7000 }), btn(name).click()])
+    return readFile(await d.path())
+  }
+  const csv = (await getFile('导出日结单')).toString()
+  expect(csv).toContain('教学复点，少十四分')
+  expect(csv).toContain('"账面现金净额（元）","实点现金净额（元）","差异（实点减账面，元）"')
+  expect(csv).toContain(
+    '"' + (amount / 100).toFixed(2) + '","' + ((amount - 14) / 100).toFixed(2) + '","-0.14"',
+  )
+  expect(csv).toContain('"合计","' + payments.size + '"')
+  await btn('关闭').click()
+  await expect(modal).toHaveCount(0)
+  await btn('日结核对').click()
+  await modal.locator('summary').click()
+  const top = modal.locator('.saved-row').first()
+  await expect(top).toContainText('教学复点，少十四分')
+  const [d] = await Promise.all([
+    page.waitForEvent('download', { timeout: 7000 }),
+    top.getByRole('button', { name: '下载交班单 PDF' }).click(),
+  ])
+  expect((await readFile(await d.path())).subarray(0, 5).toString()).toBe('%PDF-')
+  expect(await modal.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
+  await page.emulateMedia({ media: 'print' })
+  await expect(modal.locator('.handover')).not.toBeVisible()
+  await expect(modal.locator('.print-count').first()).toBeVisible()
+  await expect(modal.locator('.print-count').first()).toContainText('差异（实点减账面）')
+  await page.emulateMedia({ media: 'screen' })
+  await btn('关闭').click()
+  await expect(modal).toHaveCount(0)
+  await page.getByLabel('模拟支付渠道').selectOption('CASH')
+  await expect(page.getByText(/日结不受当前筛选影响/)).toBeVisible()
+  await btn('支付记录').click()
+  const basis = page.getByLabel('查询日期口径')
+  await basis.selectOption('SETTLED')
+  await expect(page.locator('.trade-hint')).toContainText('与收支流水和日结一致')
+  const result = page.getByLabel('按交易结果筛选')
+  await expect(result.locator('option')).toHaveText(['全部结果', '支付成功', '已退款'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  await basis.selectOption('ISSUED')
+  await expect(result.locator('option')).toHaveText([
+    '全部结果', '等待付款', '支付成功', '已取消', '支付失败', '已超时', '已退款',
+  ])
+  await result.selectOption('EXPIRED')
+  await basis.selectOption('SETTLED')
+  await expect(result).toHaveValue('')
+  await expect(result.locator('option')).toHaveText(['全部结果', '支付成功', '已退款'])
+})

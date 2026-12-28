@@ -1,0 +1,31 @@
+.patient-viewport :is(input,textarea,select) {
+  scroll-margin-block: 32px 86px;
+}
+.patient-viewport .el-overlay-dialog {
+  overscroll-behavior: contain;
+}
+@media (max-width: 760px), (max-height:480px) {
+  .patient-viewport.keyboard-open :is(.cashier,.booking-dialog).el-dialog,
+  .patient-viewport.keyboard-open :is(.assistant,.patient-detail).el-drawer {
+    max-height: var(--usable-height,100dvh);
+    margin-block:0;
+  }
+  .patient-viewport.keyboard-open .booking-dialog:has(.book-search input:focus) :is(
+    .book-depts,.book-who,.book-week,.list-tip,.first-slot,.only-free,.book-form > section:has(.book-week)
+  ) {display:none}
+  .patient-viewport.keyboard-open .booking-dialog .book-form {gap:8px;}
+  .patient-viewport.keyboard-open .booking-dialog .book-scroll {padding-top:8px;}
+  .patient-viewport.keyboard-open .entry-form {padding-bottom: max(84px,env(safe-area-inset-bottom));}
+  .patient-viewport.keyboard-open .entry-form > p:first-of-type {display:none;}
+  .patient-viewport.keyboard-open :is(.assistant,.patient-detail) :is(input,textarea){font-size:16px}
+}
+@media (max-width: 640px){
+  .patient-viewport :is(input:not([type=checkbox],[type=radio]),textarea,select) {font-size:max(16px,1em)}
+}
+@media (prefers-reduced-motion:reduce){
+  .patient-viewport *, .patient-viewport *::before, .patient-viewport *::after {
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    scroll-behavior:auto !important;
+  }
+}

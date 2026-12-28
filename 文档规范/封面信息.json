@@ -1,0 +1,16 @@
+{
+  "group": "第三组",
+  "project": "东软云医院管理系统",
+  "product": "东软云医疗",
+  "course": "软件工程课程设计",
+  "leader": "何宇轩",
+  "members": [
+    "吴江",
+    "何睿",
+    "贾钧翔",
+    "张艺楷",
+    "邸鑫业"
+  ],
+  "dateFormat": "YYYY 年 M 月 D 日",
+  "timezone": "Asia/Shanghai"
+}

@@ -1,0 +1,63 @@
+spring:
+  # Production DDL is executed explicitly with a migration account, never by the web user.
+  flyway.enabled: false
+  sql.init.schema-locations: classpath:schema.sql,classpath:db/migration/V2_1__sessions_inventory_templates.sql,classpath:db/migration/V2_1_1__shift_quotas.sql,classpath:db/migration/V2_1_2__directory_state.sql,classpath:db/migration/V3_0__booking.sql,classpath:db/migration/V3_0_1__card.sql,classpath:db/migration/V3_0_2__clinical.sql,classpath:db/migration/V3_0_3__supply.sql,classpath:db/migration/V3_0_4__reconciliation.sql,classpath:db/migration/V3_0_5__assistant.sql,classpath:db/migration/V3_0_6__patient_guides.sql,classpath:db/migration/V3_0_7__waitlist_message.sql,classpath:db/migration/V3_0_8__visit_intake.sql,classpath:db/migration/V4_0_1__nursing.sql,classpath:db/migration/V4_0_2__pharmacy.sql,classpath:db/migration/V4_0_3__clinical.sql,classpath:db/migration/V4_0_4__insights.sql,classpath:db/migration/V4_0_5__patient_services.sql,classpath:db/migration/V4_0_6__governance.sql,classpath:db/migration/V4_0_7__journey.sql
+  application:
+    name: dongruan-his
+  profiles:
+    default: local
+  datasource:
+    url: jdbc:h2:mem:dongruan;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    hikari:
+      maximum-pool-size: 10
+  sql.init.mode: ${HIS_INIT_MODE:always}
+  jackson:
+    time-zone: Asia/Shanghai
+    deserialization.accept-float-as-int: false
+  mvc:
+    problemdetails.enabled: false
+mybatis:
+  type-handlers-package: cn.dongruan.his.common.handlers
+  configuration:
+    map-underscore-to-camel-case: true
+    # The directory also uses JdbcTemplate. Read its changes inside the same transaction.
+    local-cache-scope: STATEMENT
+    default-statement-timeout: 10
+springdoc:
+  api-docs:
+    enabled: false
+    path: /api/openapi
+  paths-to-match: /api/**
+server:
+  address: ${HIS_BIND:127.0.0.1}
+  port: ${PORT:8092}
+  error:
+    include-message: never
+    include-stacktrace: never
+his:
+  demo: false
+  sample: ${HIS_SAMPLE:true}
+  rag-master-key: ${HIS_RAG_MASTER_KEY:}
+  api-key: ${DEEPSEEK_API_KEY:}
+  model: ${DEEPSEEK_MODEL:deepseek-flash}
+  admin-key: ${HIS_ADMIN_PASSWORD:}
+---
+spring.config.activate.on-profile: local
+his.demo: true
+springdoc.api-docs.enabled: true
+server.address: 127.0.0.1
+---
+spring:
+  config.activate.on-profile: mysql
+  sql.init.mode: ${HIS_INIT_MODE:never}
+  datasource:
+    url: jdbc:mysql://${HIS_DB_HOST:127.0.0.1}:${HIS_DB_PORT:3306}/${HIS_DB_NAME:dongruan_his}?characterEncoding=UTF-8&connectionTimeZone=Asia/Shanghai&allowMultiQueries=false
+    username: ${HIS_DB_USER:dongruan}
+    password: ${HIS_DB_PASSWORD}
+springdoc.api-docs.enabled: false
+  # MySQL mode requires explicit opt-in before any synthetic transactions are inserted.
+his:
+  demo: false
+  sample: ${HIS_SAMPLE:false}

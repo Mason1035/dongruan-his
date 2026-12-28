@@ -1,0 +1,132 @@
+import { expect, test } from '@playwright/test'
+
+/**
+ * 在真实入口页面完成表单登录（patient / workbench / admin）。
+ * 依赖真实后端 /api/login、X-Portal、per-tab X-Session 及 HttpOnly Cookie。
+ */
+export async function loginViaUI(page, portalPath, account, password) {
+  await page.goto(portalPath, { waitUntil: 'domcontentloaded' })
+  await page.locator('input[autocomplete="username"]').waitFor({ state: 'visible' })
+  await page.locator('input[autocomplete="username"]').fill(String(account))
+  await page.locator('#entry-password').fill(password)
+  await page.locator('form.entry-form button[type="submit"]').click()
+
+  if (portalPath === '/patient') {
+    await page.locator('.care-app').waitFor({ state: 'visible' })
+  } else if (portalPath === '/workbench') {
+    await page.locator('.staff-console').waitFor({ state: 'visible' })
+  } else if (portalPath === '/admin') {
+    await page.locator('.ops').waitFor({ state: 'visible' })
+  }
+}
+
+/** 读取当前标签页 sessionStorage 中的 X-Session selector */
+export async function getTabSelector(page, portal) {
+  return page.evaluate((p) => sessionStorage.getItem('dr-tab-' + p) || '', portal)
+}
+
+/**
+ * 在指定标签页上下文内直接调用真实后端 /api/*。
+ * 自动携带该标签页的 X-Portal、X-Session 与浏览器同域 HttpOnly Cookie。
+ * 返回 { status, body, data, msg }，不做任何 mock。
+ */
+export async function apiCall(page, portal, url, { method = 'GET', body } = {}) {
+  return page.evaluate(
+    async ({ portalName, reqUrl, reqMethod, reqBody }) => {
+      const selector = sessionStorage.getItem('dr-tab-' + portalName) || ''
+      const headers = {
+        'X-Portal': portalName,
+        'X-Session': selector,
+      }
+      if (reqBody !== undefined) headers['Content-Type'] = 'application/json'
+      const res = await fetch('/api' + reqUrl, {
+        method: reqMethod,
+        headers,
+        body: reqBody !== undefined ? JSON.stringify(reqBody) : undefined,
+        credentials: 'same-origin',
+      })
+      const json = await res.json().catch(() => null)
+      return {
+        status: res.status,
+        body: json,
+        data: json?.list,
+        msg: json?.msg || '',
+      }
+    },
+    { portalName: portal, reqUrl: url, reqMethod: method, reqBody: body },
+  )
+}
+
+/** 断言 API 返回 HTTP 200 且业务 status === 200，并返回 list 数据 */
+export async function apiOk(page, portal, url, opts) {
+  const res = await apiCall(page, portal, url, opts)
+  expect(res.status, `Expected ${opts?.method || 'GET'} ${url} -> 200, got ${res.status} (${res.msg})`).toBe(
+    200,
+  )
+  expect(res.body?.status).toBe(200)
+  return res.data
+}
+
+/** 生成满足 PaymentService 要求的唯一 requestKey（8-80 位字母数字_-） */
+export function makeRequestKey(prefix = 'e2e') {
+  const rand = Math.random().toString(36).slice(2, 10)
+  return `${prefix}_${Date.now()}_${rand}`
+}
+
+/** 退号清理测试产生的未来预约，保持脚本可反复执行 */
+export async function cancelVisitIfActive(patientPage, visitId, revision) {
+  if (!visitId) return
+  await apiCall(patientPage, 'patient', `/visits/${visitId}/transition`, {
+    method: 'POST',
+    body: { action: 'cancel', revision },
+  })
+}
+
+/** 真实注册一张虚构患者卡（注意后端 /api/account/register IP 限流 10 次/分钟） */
+export async function registerSamplePatient(page, { name, gender = '女', age = 26, password }) {
+  await page.goto('/patient', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: '自助建卡' }).click()
+  await page.locator('input[placeholder="填写模拟姓名"]').fill(name)
+  await page.locator('form.entry-form select').selectOption(gender)
+  await page.locator('input[placeholder="周岁"]').fill(String(age))
+  await page.locator('#entry-password').fill(password)
+  await page.locator('label.consent input[type="checkbox"]').check()
+  // A long single-worker suite may reach the real ten-per-minute limit. Only retry
+  // an explicit rejection, never a lost response that may already have created a card.
+  const submit = async () => {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/account/register'),
+      page.locator('form.entry-form button[type="submit"]').click(),
+    ])
+    return response.status()
+  }
+  let status = await submit()
+  if (status === 429) {
+    const info = test.info()
+    info.setTimeout(info.timeout + 65_000)
+    info.annotations.push({ type: '限流', description: '建卡收到 429，满一分钟后重试一次' })
+    console.info('自助建卡达到每分钟上限，将等待 61 秒后重试一次。')
+    await page.waitForTimeout(61_000)
+    status = await submit()
+  }
+  expect(status, '建卡接口状态').toBe(200)
+  await expect(page.getByRole('heading', { name: '建卡成功' })).toBeVisible()
+  const card = Number(await page.locator('.card-keys b').first().innerText())
+  expect(card).toBeGreaterThan(0)
+  await expect(page.getByRole('button', { name: '复制恢复码' })).toBeVisible()
+  await page.getByRole('button', { name: '已保存，进入患者服务' }).click()
+  await page.locator('.care-app').waitFor({ state: 'visible' })
+  return { card, name }
+}
+
+/** 从 /api/appointments/week 找到某医生在目标日期的首个可用分时时段（优先非 WALK_IN） */
+export function pickTimedSlot(week, doctorId, minDayIndex = 1) {
+  for (let i = minDayIndex; i < week.length; i++) {
+    const plan = week[i]
+    const doc = plan.doctors.find((d) => d.id === doctorId)
+    if (!doc || doc.remaining <= 0) continue
+    const slot = doc.slots.find((s) => s.code !== 'WALK_IN' && !s.elapsed && s.remaining > 0)
+    if (slot) return { day: plan.day, doctor: doc, slot: slot.code }
+  }
+  return null
+}

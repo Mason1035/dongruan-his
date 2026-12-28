@@ -1,0 +1,26 @@
+东软云医疗
+Outpatient teaching and demonstration system
+
+This distribution adapts portions of the framework by ForestWords.
+Original repository under the Apache License, Version 2.0
+https://github.com/ForestWords/NEUCloud-Healthcare
+
+The upstream Spring Boot Maven configuration, Vue project configuration and
+entry point, RegisterMapper and the department and drug dictionary schemas
+were used as a starting point. They have been modified for this distribution.
+The upstream license is included in LICENSE.
+
+Modifications include a three-module Java build, a redesigned Vue application,
+new clinical and financial workflows, an original Three.js campus, a new access
+model, locally reviewed service information and synthetic data. No original
+hospital data or credentials are included. This teaching project is independent
+of the upstream authors. It is not a production medical device or service.
+
+License notices for the web bundle and the Inter font are included in the
+web build as third-party-licenses.txt and inter-ofl.txt. Java dependencies
+remain packaged as individual libraries with their respective notices.
+
+The simulated checkout uses QRCode for JavaScript by Kazuhiko Arase (MIT),
+from the qrcode-terminal 0.12.0 distribution. Its module exports were adapted
+to ES modules. Notices are provided in web/public/qrcode-license.txt and in
+the bundled web resources. This project has no connection to a payment provider.

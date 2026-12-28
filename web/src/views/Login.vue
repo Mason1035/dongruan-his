@@ -1,0 +1,717 @@
+<script setup lang="ts">
+import ThemeToggle from './ThemeToggle.vue' 
+import { ref, computed, onMounted } from 'vue'
+import { useHis } from '../store'
+import { api, portal, signIn, token } from '../api'
+import PhoneChallenge from './PhoneChallenge.vue'
+import Register from './Register.vue'
+import PatientTextSize from './PatientTextSize.vue'
+import { dateText, slotText, type Choice, type ScheduleDay } from '../appointments'
+import { readGuestSlot, saveGuestSlot } from '../guestSlot'
+import { useRouter } from 'vue-router'
+const h = useHis(),
+  router = useRouter()
+const entries = [
+  {
+    path: 'patient',
+    title: '患者服务',
+    icon: 'FileHeart',
+    subtitle: '预约挂号、缴费与报告',
+    name: '就诊卡号',
+  },
+  {
+    path: 'workbench',
+    title: '医护工作台',
+    icon: 'Stethoscope',
+    subtitle: '挂号收费、诊疗与药房',
+    name: '员工工号',
+  },
+  {
+    path: 'admin',
+    title: '管理中心',
+    icon: 'ShieldCheck',
+    subtitle: '运营、排班与权限管理',
+    name: '管理工号',
+  },
+]
+const restored = ref(portal === 'patient' ? readGuestSlot() : undefined)
+const browsing = ref(restored.value?.stage === 'picker')
+const restoring = ref(restored.value?.stage === 'login')
+const recoveryHint = ref('')
+async function copyCode() {
+  if (!card.value) return
+  try {
+    await navigator.clipboard.writeText(card.value.code)
+    recoveryHint.value = '已复制恢复码，请保存到安全位置，勿转发。'
+  } catch {
+    recoveryHint.value = '浏览器无法自动复制，请长按或选中上方恢复码复制。'
+  }
+}
+function discardChoice() {
+  restored.value = undefined
+  choice.value = undefined
+  browsing.value = false
+  saveGuestSlot()
+}
+const visiblePassword = ref(false)
+const choice = ref<Choice>()
+function pick(value: Choice) {
+  choice.value = value
+  restored.value = undefined
+  browsing.value = false
+  saveGuestSlot(value)
+}
+function openSelection() {
+  const value = choice.value
+  if (portal === 'patient') saveGuestSlot()
+  if (value) h.openRegistration(value.doctorId, value.day, value.slot)
+}
+async function enterCard() {
+  if (pending.value) return
+  pending.value = true
+  try {
+    await router.replace('/')
+    await h.login(account.value, password.value)
+    openSelection()
+  } catch (e) {
+    change('login')
+    error.value = (e as Error).message
+  } finally {
+    pending.value = false
+  }
+}
+const current = entries.find((i) => i.path === portal)
+const patient = portal === 'patient'
+const mode = ref<'login' | 'phone' | 'register' | 'recover'>('login')
+const phone = ref<InstanceType<typeof PhoneChallenge>>()
+const form = ref({ name: '', gender: '女', age: undefined as number | undefined, confirmed: false })
+const account = ref(''),
+  password = ref(''),
+  code = ref(''),
+  error = ref(''),
+  pending = ref(false)
+const card = ref<{ card: number; code: string }>()
+const title = computed(() =>
+  mode.value === 'login'
+    ? current?.title
+    : mode.value === 'phone'
+      ? '手机号登录'
+      : mode.value === 'register'
+        ? '自助建卡'
+        : '找回密码',
+)
+onMounted(async () => {
+  const slot = restored.value
+  if (!slot || !restoring.value) return
+  try {
+    const plans = await api<ScheduleDay[]>('/appointments/week')
+    if (restored.value !== slot) return
+    const doctor = plans.find((p) => p.day === slot.day)?.doctors.find((d) => d.id === slot.doctorId)
+    if (doctor?.slots.some((s) => s.code === slot.slot && !s.elapsed && s.remaining > 0)) {
+      choice.value = { ...slot, doctorName: doctor.name, department: doctor.department }
+    } else {
+      discardChoice()
+      error.value = '刚才选择的号源已不可用，请重新选时段。'
+    }
+  } catch {
+    error.value = '暂时无法恢复刚才的选择，请重新查看号源。'
+  } finally {
+    restoring.value = false
+  }
+})
+function change(m: typeof mode.value) {
+  recoveryHint.value = ''
+  visiblePassword.value = false
+  mode.value = m
+  error.value = ''
+  password.value = ''
+  code.value = ''
+  card.value = undefined
+}
+async function submit() {
+  if (pending.value || restoring.value) return
+  pending.value = true
+  error.value = ''
+  try {
+    if (mode.value === 'login') {
+      await router.replace('/')
+      await h.login(account.value.trim(), password.value)
+      openSelection()
+    } else if (mode.value === 'phone' && patient && h.hello?.demo) {
+      const credentials = phone.value!.credentials()
+      await router.replace('/')
+      const signed = await api<{ token: string }>('/account/phone/login', credentials)
+      if (token()) await h.logout()
+      else h.reset()
+      signIn(signed.token)
+      await h.refresh()
+      openSelection()
+    } else {
+      const body = mode.value === 'register' ? form.value : { card: Number(account.value), code: code.value }
+      card.value = await api('/account/' + mode.value, { ...body, password: password.value })
+      account.value = String(card.value!.card)
+    }
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    pending.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="entry" :class="portal || 'lobby'">
+    <header>
+      <a href="/" class="entry-name"><img src="/mark.svg" alt="" />东软云医疗</a>
+      <a v-if="current" class="entry-back" href="/"><I name="ArrowLeftRight" :size="15" />切换入口</a>
+      <a v-else class="entry-back" href="/#/screen" target="_blank" rel="noopener"
+        ><I name="MonitorPlay" />候诊大屏</a
+      >
+    </header>
+    <main>
+      <div class="entry-campus" aria-hidden="true"></div>
+      <div v-if="!current" class="entry-list">
+        <h1>门诊服务大厅</h1>
+        <p>请选择您的身份，进入相应服务</p>
+        <a v-for="e of entries" :key="e.path" :href="'/' + e.path">
+          <i><I :name="e.icon" :size="25" /></i>
+          <div>
+            <h2>{{ e.title }}</h2>
+            <span>{{ e.subtitle }}</span>
+          </div>
+          <I name="ChevronRight" class="last" :size="21" />
+        </a>
+      </div>
+      <form v-else-if="!card" class="entry-form" @submit.prevent="submit">
+        <div class="entry-heading">
+          <h1>{{ title }}</h1>
+          <PatientTextSize v-if="patient" />
+        </div>
+        <p>
+          {{
+            mode === 'register'
+              ? '仅用于课程演示，请填写虚构信息。'
+              : mode === 'recover'
+                ? '请输入最近一次保存的恢复码。遗失时，请本人到服务窗口核验补发。' +
+                  (h.hello?.demo ? '重置后将解除模拟手机号绑定和家庭授权。' : '')
+                : mode === 'phone'
+                  ? '仅支持已绑定的浏览器。首次使用请先用就诊卡登录，在「我的」中绑定模拟手机号。'
+                  : patient
+                    ? '使用就诊卡登录，新用户可自助建卡。'
+                    : '请使用本人' + current.name + '登录'
+          }}
+        </p>
+        <button
+          v-if="patient && mode === 'login' && !choice && !restoring"
+          type="button"
+          class="preview-slots"
+          @click="browsing = true"
+        >
+          <I name="CalendarDays" /><span>先看号源 <small>免登录</small></span
+          ><I name="ChevronRight" class="last" :size="17" />
+        </button>
+        <div v-if="restoring" role="status">正在核对上次所选号源…</div>
+        <div v-if="choice" class="selection-hint">
+          <b>{{ choice.department }} · {{ choice.doctorName }}</b
+          ><br />{{ dateText(choice.day) }} · {{ slotText(choice.slot)
+          }}<br />登录后继续确认预约，当前未占号。
+          <button type="button" class="link" @click="discardChoice">取消选择</button>
+        </div>
+        <PhoneChallenge
+          v-if="mode === 'phone'"
+          ref="phone"
+          purpose="login"
+          :disabled="pending"
+          @clear="error = ''"
+        />
+        <template v-else-if="mode === 'register'">
+          <label
+            >就诊人姓名<input v-model.trim="form.name" required maxlength="30" placeholder="填写模拟姓名"
+          /></label>
+          <div class="form-pair">
+            <label
+              >性别<select v-model="form.gender">
+                <option>女</option>
+                <option>男</option>
+              </select></label
+            >
+            <label
+              >年龄<input
+                v-model.number="form.age"
+                inputmode="numeric"
+                type="number"
+                required
+                min="0"
+                max="120"
+                placeholder="周岁"
+            /></label>
+          </div>
+        </template>
+        <label v-else
+          >{{ current.name
+          }}<input
+            v-model="account"
+            autocomplete="username"
+            :inputmode="patient ? 'numeric' : 'text'"
+            required
+            maxlength="24"
+            :placeholder="'请输入' + current.name"
+        /></label>
+        <label v-if="mode === 'recover'"
+          >恢复码<input v-model.trim="code" required autocomplete="off" placeholder="请输入一次性恢复码"
+        /></label>
+        <label v-if="mode !== 'phone'" for="entry-password" class="secret-label">{{
+          mode === 'login' ? '密码' : '设置密码'
+        }}</label>
+        <div v-if="mode !== 'phone'" class="entry-password">
+          <input
+            id="entry-password"
+            v-model="password"
+            required
+            :type="visiblePassword ? 'text' : 'password'"
+            autocapitalize="off"
+            spellcheck="false"
+            :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
+            maxlength="72"
+            :placeholder="
+              mode === 'login'
+                ? patient
+                  ? '密码或窗口取卡码'
+                  : '请输入密码'
+                : '至少 10 位，含数字及其他字符'
+            "
+          />
+          <button
+            type="button"
+            @click="visiblePassword = !visiblePassword"
+            aria-controls="entry-password"
+            :aria-label="visiblePassword ? '隐藏密码' : '显示密码'"
+          >
+            {{ visiblePassword ? '隐藏' : '显示' }}
+          </button>
+        </div>
+        <label v-if="mode === 'register'" class="consent"
+          ><input
+            type="checkbox"
+            required
+            v-model="form.confirmed"
+          />确认模拟身份信息，生成本人电子就诊卡</label
+        >
+        <p role="alert" v-if="error" class="danger">{{ error }}</p>
+        <button type="submit" class="primary" :disabled="pending || restoring">
+          {{
+            pending
+              ? '正在处理…'
+              : mode === 'login' || mode === 'phone'
+                ? '登录'
+                : mode === 'register'
+                  ? '确认建卡'
+                  : '重置密码'
+          }}<I name="ArrowRight" />
+        </button>
+        <div v-if="patient" class="entry-actions">
+          <template v-if="mode === 'login'">
+            <button v-if="h.hello?.demo" type="button" :disabled="pending" @click="change('phone')">
+              手机号登录
+            </button>
+            <button type="button" :disabled="pending" @click="change('register')">自助建卡</button>
+            <button type="button" :disabled="pending" @click="change('recover')">忘记密码</button>
+          </template>
+          <button v-else type="button" :disabled="pending" @click="change('login')">
+            {{ mode === 'phone' ? '返回就诊卡登录' : '返回登录' }}
+          </button>
+        </div>
+        <small v-if="h.hello?.demo && mode === 'login'">本机实训 · 请使用演示指南中的独立账号</small>
+      </form>
+      <section v-else class="entry-form">
+        <div class="entry-heading">
+          <h1>{{ mode === 'register' ? '建卡成功' : '密码已重置' }}</h1>
+          <PatientTextSize />
+        </div>
+        <p>请保存卡号和一次性恢复码。恢复码仅显示一次，请勿转发。</p>
+        <div class="card-keys">
+          就诊卡号<b>{{ card.card }}</b
+          >恢复码<b class="recovery-code">{{ card.code }}</b>
+          <button class="copy-code" type="button" @click="copyCode">复制恢复码</button>
+          <p v-if="recoveryHint" role="status">{{ recoveryHint }}</p>
+        </div>
+        <button class="primary" :disabled="pending" @click="enterCard">
+          {{ pending ? '正在登录…' : '已保存，进入患者服务' }}
+        </button>
+        <button class="link" :disabled="pending" @click="change('login')">返回登录页</button>
+      </section>
+    </main>
+    <Register v-if="browsing" guest :initial="restored" @close="discardChoice" @login="pick" />
+    <footer>
+      <span>东软云医疗 · 门诊信息系统</span>
+      <a href="https://www.sctcm120.cn/" target="_blank" rel="noopener noreferrer" class="entry-source">院景来源 · 成都中医药大学附属医院</a>
+      <ThemeToggle v-if="portal" />
+      <span>教学环境　仅使用模拟数据</span>
+    </footer>
+  </div>
+</template>
+
+<style scoped>
+.entry-form .preview-slots,
+.selection-hint {
+  background: var(--night-tint-mint, #e5f6f1);
+  color: var(--night-copy-mint, #00665c);
+  padding: 13px 17px;
+  border-radius: 12px;
+  text-align: left;
+  line-height: 1.6;
+}
+.entry-form .preview-slots {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 11px;
+  font-size: 16px;
+  font-weight: 620;
+  min-height: 55px;
+  margin: 0 0 8px;
+}
+.entry-form .preview-slots small {
+  color: var(--night-copy, #39726d);
+  font-size: 13px;
+  font-weight: 460;
+  margin: 0 0 0 5px;
+  display: inline;
+}
+.selection-hint {
+  margin-bottom: 12px;
+}
+.entry-form .selection-hint button {
+  margin-left: 5px;
+}
+.entry-form > .link {
+  min-height: 42px;
+  margin-top: 8px;
+}
+
+.entry {
+  --ink: var(--night-title, #113e40);
+  --muted: var(--night-copy, #546f71);
+  --tint: #007968;
+  --ground: var(--night-tint-mint, #ecf7f5);
+  --campus-pad: clamp(24px, calc(30vh - 220px), 6vw);
+  --entry-width: clamp(348px, calc(42vh + 30px), 450px);
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  background: var(--surface);
+}
+.entry.workbench {
+  --ground: var(--night-tint-blue, #edf4fa);
+  --ink: var(--night-copy-blue, #173657);
+  --tint: #255fa7;
+}
+.entry.lobby,
+.entry.admin {
+  --ground: var(--night-well, #edf4fb);
+  --ink: var(--night-title, #142944);
+  --muted: var(--night-copy, #4e6279);
+  --tint: var(--action);
+}
+.entry header,
+.entry footer,
+.entry main {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px var(--campus-pad);
+}
+.entry main {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  justify-content: flex-end;
+  background: var(--ground);
+  padding-block: clamp(32px, 5vh, 64px);
+}
+/* The same photograph sits behind all four entry points, never under the form text. */
+.entry-campus {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url('/sctcm-campus.jpg') right center / cover no-repeat;
+  opacity: .94;
+}
+:global(html.dr-night .entry-campus) {opacity:.76}
+.entry-source { color:inherit;text-underline-offset:3px }
+.entry-source:hover { text-decoration:underline }
+.entry :is(.entry-list,.entry-form) {
+  width: min(var(--entry-width), 100%);
+  min-width: 0;
+  padding: clamp(24px, 3vh, 34px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 6px 24px #11273f1f;
+  background: var(--surface);
+}
+.entry-form :is(.primary,input:not([type='checkbox']),select) {border-radius:6px}
+@media (min-width:1024px) and (max-width:1200px) {
+  .entry {--campus-pad:20px; --entry-width:348px}
+  .entry :is(.entry-list,.entry-form) {padding:24px}
+}
+.entry .entry-list a {
+  display:flex;
+  align-items:center;
+  background:var(--night-surface,#fff);
+  color:inherit;
+  border:1px solid var(--line);
+  border-radius:8px;
+  padding:16px;
+  gap:16px;
+  border-color:var(--line);
+  margin-top:12px;
+  transition:border-color .15s,background .15s;
+}
+.entry .entry-list a:is(:hover,:focus-visible) {
+  transform:none;
+  background:var(--wash);
+  border-color:var(--brand);
+}
+.entry-list a .last {color:var(--mid)}
+.entry-list a:hover .last {color:var(--action)}
+.entry .entry-list i {width:44px;height:44px;border-radius:8px;flex:none}
+.entry .entry-list h2 {font-size:16px;font-weight:600}
+.entry :is(.entry-list,.entry-form) h1 {font-size:24px;letter-spacing:0;font-weight:600}
+.entry :is(.entry-list,.entry-form) > p:not(.danger) {font-size:14px;margin:8px 0 24px}
+.entry-list a>div {flex:1;min-width:0}
+.entry .entry-back {min-height:40px;padding:0 12px;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+.entry .entry-back:hover {color:var(--action);border-color:var(--brand)}
+.entry-name,
+.entry-back {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: inherit;
+}
+.entry-name {
+  font-size: 21px;
+  font-weight: 710;
+}
+.entry-name img {
+  width: 38px;
+}
+.entry-back {
+  font-size: 14px;
+}
+.entry-list h1,
+.entry-form h1 {
+  color: inherit;
+  line-height: 1.3;
+}
+.entry-list p,
+.entry-form p {
+  margin: 9px 0 26px;
+  color: var(--muted);
+}
+.entry-list i {
+  display: grid;
+  place-items: center;
+  background: var(--night-tint-mint, #dff6f0);
+  color: var(--night-copy-mint, #087861);
+}
+.entry-list a:nth-of-type(2) i {
+  background: var(--night-tint-blue, #e7effc);
+  color: var(--night-copy-blue, #3866b4);
+}
+.entry-list a:nth-of-type(3) i {
+  background: var(--night-tint-blue, #e7ecf1);
+  color: var(--night-copy, #364c65);
+}
+.entry-list h2 {
+  margin-bottom: 2px;
+}
+.entry-list span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.entry-form {
+  color: var(--night-title, #152e40);
+  --muted: var(--night-copy, #5e7381);
+}
+.entry-form label {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 17px;
+  color: var(--night-copy, #364d5a);
+  font-weight: 550;
+}
+.entry-form :is(input:not([type='checkbox']), select) {
+  width: 100%;
+  height: 45px;
+  border: 1px solid var(--night-edge, #d5dfe4);
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 15px;
+  background: var(--night-surface, white);
+  min-width: 0;
+}
+.entry-form .primary {
+  width: 100%;
+  height: 46px;
+  background: var(--night-solid-brand, var(--tint));
+  font-size: 16px;
+  margin-top: 8px;
+}
+.entry-actions,
+.form-pair,
+.entry-form .consent {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  justify-content: space-between;
+}
+.entry-form .phone-challenge {
+  margin-bottom: 16px;
+}
+.entry-actions {
+  flex-wrap: wrap;
+  margin-top: 18px;
+  color: var(--tint);
+}
+.form-pair label {
+  flex: 1;
+  min-width: 0;
+}
+.entry-form .consent {
+  justify-content: start;
+  gap: 6px;
+  font-size: 13px;
+}
+.entry-form p.danger {
+  color: var(--night-copy-red, #b2373c);
+  margin: 0 0 8px;
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+  min-height: 0;
+}
+.entry-form small {
+  display: block;
+  margin-top: 20px;
+  color: var(--muted);
+  text-align: center;
+}
+.card-keys .recovery-code {
+  user-select: all;
+  -webkit-user-select: all;
+  margin-bottom: 6px;
+}
+.card-keys .copy-code {
+  background: var(--night-tint-mint, #e9f6f3);
+  font-size: 16px;
+  color: var(--night-copy-mint, #005f54);
+  border: 1px solid var(--night-edge, #b4ddd4);
+  border-radius: 9px;
+  padding: 6px 14px;
+  min-height: 44px;
+  margin-bottom: 13px;
+}
+.card-keys b {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  margin: 6px 0 18px;
+}
+.entry footer {
+  min-height: 56px;
+  color: var(--muted);
+  font-size: 12px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+@media (max-width: 1023px), (max-aspect-ratio: 5/4) {
+  .entry {
+    --campus-pad: clamp(12px, 4vw, 24px);
+    --photo-height: clamp(210px, 58vw, 370px);
+    --entry-width: 422px;
+    background: var(--ground);
+  }
+  /* Leave space for the card number, password and primary action on a small phone. */
+  .entry.patient, .entry.workbench {
+    --photo-height: clamp(86px, min(46vw, 22svh), 300px);
+  }
+  .entry .entry-campus {
+    inset: 0 0 auto;
+    height: var(--photo-height);
+    background-position: 58% center;
+  }
+  .entry header {padding-block:12px; background:var(--surface)}
+  .entry main {
+    display: block;
+    padding-block: calc(var(--photo-height) - 26px) 10px;
+  }
+  .entry :is(.entry-list,.entry-form) {margin:auto; padding:20px}
+  .entry .entry-list a {gap:10px;padding:12px}
+  .entry .entry-list i {width:40px;height:40px}
+  .entry .entry-back {min-height:36px;font-size:13px;padding:0 8px}
+  .entry-name {font-size:18px}
+  .entry-name img {width:32px}
+  .entry footer {
+    padding-block: 12px max(14px, env(safe-area-inset-bottom));
+    row-gap: 4px;
+    justify-content: center;
+    font-size: 11px;
+  }
+  .entry footer > span:first-child {display:none}
+  .entry footer > span:last-child {width:100%;text-align:center;order:-1}
+  .entry footer .entry-source {padding:5px 0}
+}
+@media (max-width: 480px) {
+  .entry:is(.patient,.workbench) .entry-form {padding:16px}
+  .entry .entry-form > p:not(.danger) {margin-block:6px 14px}
+  .entry-form .preview-slots {min-height:48px; padding:10px 12px}
+  .entry-form label, .entry-form .entry-password {margin-bottom:12px}
+  .entry-actions {margin-top:8px}
+}
+.entry-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.entry-form label.secret-label {
+  margin: 0 0 7px;
+}
+.entry-password {
+  position: relative;
+  margin-bottom: 17px;
+}
+.entry-form .entry-password #entry-password {
+  padding-right: 64px;
+}
+.entry-password button {
+  position: absolute;
+  right: 0;
+  inset-block: 0;
+  min-width: 58px;
+  color: var(--tint);
+  font-weight: 600;
+}
+.entry-actions button,
+.selection-hint .link {
+  min-height: 44px;
+}
+@media (max-width: 800px) {
+  .entry-form :is(input:not([type='checkbox']), select) {
+    font-size: 16px;
+  }
+  .entry-form .consent input {
+    flex-shrink: 0;
+    width: 19px;
+    height: 19px;
+    accent-color: var(--tint);
+  }
+}
+</style>

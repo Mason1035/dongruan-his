@@ -1,0 +1,158 @@
+/* The queue, current record and contextual information scroll independently. */
+@media screen {
+  .desk-page[data-module="clinic"] {height:100%;display:flex;flex-direction:column}
+  .desk-page[data-module="clinic"]>.desk-heading {flex:none}
+  .clinic {min-height:0;min-width:0;flex:1}
+  .clinic .clinic-body {
+    height:100%;min-height:0;grid-template-columns:minmax(0,var(--queue-width)) 14px minmax(0,1fr);
+    align-items:stretch;grid-template-rows:minmax(0,1fr);gap:0;margin:0
+  }
+  .clinic .roster {min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  .clinic .room-toolbar {display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:var(--section-pad) 14px 0}
+  .clinic .room-toolbar :is(.finder,.primary,select){margin:0;min-width:0;width:100%;max-width:none}
+  .clinic .room-toolbar .finder input {font-size:13px;width:100%;min-width:0}
+  .clinic .room-toolbar .finder {padding:0 10px;gap:6px;min-height:var(--ctrl)}
+  .clinic .queue-title small {color:var(--mid);font-size:12px}
+  .clinic .roster .tabs {gap:4px;padding:0 10px;overflow:visible}
+  .clinic .roster .tabs button {font-size:13px;gap:3px;padding:0 2px;justify-content:center}
+  .clinic .roster .tabs small {font-size:12px;padding:0 4px;min-width:17px}
+  .clinic .roster-list {max-height:none;min-height:0;flex:1}
+  .clinic .roster-list>button {padding:var(--row-pad) 14px;min-height:0;gap:4px}
+  .clinic .roster-list>button.chosen {background:var(--wash);box-shadow:inset 3px 0 0 var(--brand)}
+  .clinic .roster-list>button:not(.chosen):hover {background:var(--well)}
+  .clinic .roster-list button>span {gap:8px}
+  .clinic .roster-list button b {color:var(--action);font-variant-numeric:tabular-nums;font-size:13px}
+  .clinic .roster-list strong {font-weight:600;font-size:15px;color:var(--ink)}
+  .clinic .roster-list small {font-size:12px;line-height:20px;color:var(--mid)}
+  .clinic .roster-list .requeued {color:var(--orange);float:right}
+  .clinic .roster-list .tag{font-size:12px;padding:2px 6px;min-height:20px}
+  .clinical-desk {display:flex;flex-direction:column;min-width:0;min-height:0;container:clinical / inline-size}
+  .clinical-desk>.task-rail {margin-bottom:8px;border:1px solid var(--line);border-radius:8px;z-index:6}
+  .clinical-desk .rail-snapshot {padding-left:12px;font-size:12px;color:var(--mid);white-space:nowrap}
+  .clinical-desk>.no-selection {height:100%;min-height:180px}
+  .clinical-desk .consultation,.clinical-desk .chart-dock {
+    min-width:0; min-height:0;display:grid;flex:1;align-items:stretch;
+    grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr);
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;
+  }
+  .clinical-desk :is(.consultation,.chart-dock):has(.chart-aside) {grid-template-columns:minmax(0,1fr) clamp(276px,33%,465px)}
+  .clinical-desk :is(.chart-aside,.summary-sheet,.dock-sheet) {min-width:0;min-height:0;overflow:auto;scrollbar-width:thin;scroll-padding-block:148px 85px;overscroll-behavior:auto}
+  .clinic .consult-meta,.clinic .dock-sheet>.summary {
+    background:var(--surface);color:var(--text);padding:var(--section-pad);margin:0;
+    border-radius:0;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:4;line-height:1.55
+  }
+  .clinic .consult-meta h2,.clinic .patient-id h2 {font-size:20px;color:var(--ink)}
+  .clinic .consult-meta .ticket,.clinic .patient-id>span:first-child {
+    color:var(--action);background:var(--wash);padding:3px 8px;border-radius:5px;font-size:16px;font-weight:600
+  }
+  .clinic .consult-meta p {margin:6px 0 0;font-size:13px}
+  .clinic .consult-meta small {font-size:13px;color:var(--text)}
+  .clinic .consult-meta .buttonrow {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .clinic .chart-detail {padding:var(--section-pad);font-size:14px}
+  .clinic .chart-detail>.row {min-height:30px}
+  .clinic .chart-detail>.row:not(:first-child) {margin-top:var(--section-pad);border-top:1px solid var(--line);padding-top:var(--section-pad)}
+  .clinic .chart-detail h3 {display:inline-flex;align-items:center;gap:8px}
+  .clinic .chart-detail h3 svg {color:var(--action)}
+  .clinic .chart-detail dl {display:grid;grid-template-columns:68px minmax(0,1fr);gap:8px 12px;line-height:1.65;margin:12px 0}
+  .clinic .chart-detail dt {color:var(--mid)}
+  .clinic .chart-detail dd {color:var(--ink);white-space:pre-wrap}
+  .clinic .chart-detail>.muted {font-size:13px;margin:12px 0;padding:12px;background:var(--well);border-radius:6px}
+  .clinic .chart-detail article {padding:12px 0}
+  .clinic .chart-detail article .row {flex-wrap:wrap}
+  .clinic .chart-aside {border-left:1px solid var(--line);padding:var(--section-pad);background:var(--well);line-height:1.65;font-size:13px;overflow-wrap:anywhere}
+  .clinic .chart-aside .clinical-context {gap:10px;padding:0;background:none;border:0;border-radius:0}
+  .clinic .clinical-context .cc-line {font-size:13px;grid-template-columns:56px 1fr;gap:8px;line-height:1.65}
+  .clinic .clinical-context .cc-line>span {color:var(--mid)}
+  .clinic .clinical-context .cc-heading {gap:4px 8px;margin-bottom:4px}
+  .clinic .clinical-context .cc-heading small {font-size:12px}
+  .clinic .clinical-context .cc-heading span {font-size:12px}
+  .clinic .clinical-context .cc-line .caution {background:var(--warn-bg);color:var(--orange);font-weight:550}
+  .clinic .clinical-context .cc-help {font-size:12px;line-height:1.65;color:var(--mid)}
+  .clinic .clinical-context .cc-recent,.chart-activity {margin-top:6px;border-top:1px solid var(--line);padding-top:14px}
+  .clinic .clinical-context .cc-open {font-size:12px;gap:6px}
+  .clinic .clinical-context .cc-open b {font-weight:600;font-size:16px;color:var(--ink)}
+  .clinic .clinical-context .cc-open strong {margin-left:auto;color:var(--action)}
+  .clinic .clinical-context .cc-preview {padding:10px 0 0;background:none;border:none;color:var(--ink)}
+  .clinic .clinical-context .cc-preview small {font-size:12px}
+  .clinic .clinical-context .cc-preview p {margin-top:4px;font-size:13px}
+  .chart-aside .context-toggle {width:100%;margin:12px auto 0}
+  .chart-aside.show-comparison .context-toggle{margin:0 0 8px;min-height:30px}
+  .chart-aside .chart-activity {margin-top:16px}
+  .chart-activity ol {margin:12px 0;padding:0}
+  .chart-activity li {display:flex;gap:10px;padding-bottom:8px;font-size:13px}
+  .chart-activity li time {color:var(--mid);font-size:12px;min-width:38px}
+  .chart-activity li:first-child span {color:var(--good);font-weight:550}
+  .chart-aside .chart-steps {border-top:1px solid var(--line);padding:12px 0}
+  .chart-steps summary {cursor:pointer;color:var(--action)}
+  .chart-aside .chart-steps ol {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .chart-aside .chart-steps ol li {display:flex;flex-direction:column;align-items:center}
+  .chart-aside .chart-steps ol li:nth-child(3n)::after {display:none}
+  .chart-dock .dock-editor {display:flex;flex-direction:column;min-width:0;min-height:0}
+  .chart-dock .dock-editor.blocked .dock-sheet>:not(.warning,.hint,.dock-exit),.chart-dock .dock-editor.blocked .dock-completion {display:none}
+  .chart-dock .dock-editor.blocked .dock-sheet .hint {padding:16px}
+  .chart-dock .dock-sheet {flex:1;position:relative;padding-inline:var(--section-pad)}
+  .clinic .dock-sheet>.summary {clear:both;margin-inline:calc(-1 * var(--section-pad));padding:10px var(--section-pad);display:flex;flex-direction:column;align-items:stretch;gap:4px}
+  .clinic .dock-sheet>.summary>.patient-id {padding-right:34px;gap:8px;margin:0;line-height:1.35}
+  .chart-dock .dock-exit {float:right;position:sticky;top:12px;margin-bottom:-28px;z-index:5;width:28px;height:28px;display:flex;justify-content:center;align-items:center;color:var(--mid);background:var(--surface);border-radius:6px}
+  .dock-exit:hover {color:var(--action);background:var(--wash)}
+  .clinic .dock-sheet .dock-allergy {order:5;font-size:13px;color:var(--orange);background:var(--warn-bg);padding:4px 8px;border-radius:4px;overflow-wrap:anywhere;max-height:5.5em;overflow:auto}
+  .clinic .dock-allergy svg {vertical-align:text-bottom;margin-right:4px}
+  .clinic .dock-sheet .encounter-place {font-size:13px;color:var(--text);margin:0}
+  .clinic .dock-sheet>.tabs {padding:0;gap:clamp(12px,1.5vw,28px);position:relative}
+  .clinic .dock-sheet>.tabs button {font-size:14px}
+  .clinic .dock-sheet .form.note {margin-top:12px}
+  .clinic .dock-sheet .form.note .buttonrow {bottom:0;gap:8px;padding:10px 0;z-index:1;flex-wrap:wrap}
+  .clinic .dock-sheet .form.note fieldset {min-width:0}
+  .clinic .dock-sheet .form.note label {margin-bottom:10px;font-size:13px}
+  .clinic .dock-sheet .form.note :is(textarea,input) {font-size:14px;line-height:1.55;padding:7px 10px;width:100%}
+  .clinic .dock-sheet .form.note textarea {resize:vertical;min-height:46px}
+  .clinic .dock-completion {flex:none;padding:10px var(--section-pad);border-top:1px solid var(--line);background:var(--well)}
+  .clinic .dock-completion .muted {font-size:13px;color:var(--text)}
+  .clinic .dock-completion button {flex:none}
+  .clinic .dock-sheet .lines .row {flex-wrap:wrap}
+  .clinic .dock-sheet .lines .row>b {overflow-wrap:anywhere}
+  .clinic .dock-sheet .lines .row .tag {margin-left:auto}
+  @container clinical (min-width:1100px) {
+    .clinic .chart-aside .clinical-context .cc-line {font-size:14px}
+    .clinic .dock-sheet .form.note fieldset {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
+    .clinic .dock-sheet .form.note fieldset label:nth-child(3){grid-column:1/-1}
+    .clinic .dock-sheet .form.note fieldset textarea {min-height:92px}
+  }
+  @container clinical (max-width:754px) {
+    .clinical-desk :is(.consultation,.chart-dock):has(.chart-aside){grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;display:flex;flex-direction:column;overflow:auto}
+    .clinical-desk :is(.summary-sheet,.dock-sheet,.chart-aside) {flex:none;min-height:auto;overflow:visible}
+    .clinical-desk .dock-editor {flex:none}
+    .clinical-desk .chart-aside {border-left:0;border-top:1px solid var(--line)}
+    .clinical-desk .consultation .chart-aside {order:-1}
+    .clinical-desk .consultation .summary-sheet {display:contents}
+    .clinical-desk .consultation .consult-meta {order:-2}
+    .clinical-desk .consultation .chart-activity {display:none}
+  }
+}
+@media screen and (max-width:1120px) and (min-width:831px) {
+  .clinic .clinic-body {grid-template-columns:clamp(240px,var(--queue-width),300px) 12px minmax(0,1fr)}
+}
+@media screen and (max-width:830px),screen and (max-height:490px){
+  .desk-page[data-module="clinic"] {height:auto}
+  .clinic .clinic-body {display:flex;flex-direction:column;gap:12px;height:auto}
+  .clinic .pane-divider {display:none}
+  .clinical-desk>.task-rail {flex:none;min-height:44px}
+  .clinic .roster-list {max-height:196px;flex:auto}
+  .clinic .roster-list>button {min-height:52px}
+  .clinic .room-toolbar :is(.finder,button,select) {min-height:44px}
+  .clinic .roster .tabs button {min-height:44px}
+  .clinic .room-toolbar {padding:12px 12px 0}
+  .clinic .consult-meta .buttonrow {display:flex;justify-content:flex-start}
+  .clinic .consult-meta .buttonrow button {min-height:44px}
+  .clinic .clinical-desk :is(.chart-dock,.consultation,.dock-editor,.dock-sheet,.summary-sheet,.chart-aside) {overflow:visible;flex:auto;min-height:auto}
+  .clinic .clinical-desk .consultation .chart-activity {display:block}
+  .clinic .dock-sheet .tabs {overflow:auto;white-space:nowrap}
+  .clinic .dock-sheet .tabs button {flex:none}
+  .clinic .chart-detail dl {grid-template-columns:minmax(0,1fr);gap:4px}
+  .clinic .dock-sheet>.summary,.clinic .consult-meta {position:relative}
+  .clinic .dock-completion .row {flex-wrap:wrap}
+  .clinic .dock-sheet .form.note .buttonrow button,.clinic .dock-exit {min-height:44px}
+  .clinic .dock-exit {width:44px;margin-bottom:-44px}
+  .clinic .dock-sheet>.summary>.patient-id {padding-right:44px}
+}
+

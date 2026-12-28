@@ -1,0 +1,506 @@
+/* 医护端小屏适配（限定在 .staff-console 作用域内，桌面 > 768px 零退化） */
+
+@media (max-width: 768px) {
+  .staff-console main {
+    padding-bottom: max(28px, calc(16px + env(safe-area-inset-bottom, 0px)));
+  }
+
+  .staff-console .panel,
+  .staff-console .workspace {
+    min-width: 0;
+  }
+
+  .staff-console .workspace > .tabs,
+  .staff-console .panel > .tabs {
+    padding-inline: 14px;
+    gap: 16px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+
+  .staff-console .workspace > .tabs button,
+  .staff-console .panel > .tabs button {
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+
+  /* 工具栏：覆写 responsive.css 中固定半宽 select，避免单下拉框错位与溢出 */
+  .staff-console .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+
+  .staff-console .toolbar > :not(button, input, select, textarea, a, label) {
+    min-width: 0;
+  }
+
+  .staff-console .toolbar .finder {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+  }
+
+  .staff-console .toolbar select {
+    flex: 1 1 140px;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .staff-console .toolbar.staff-toolbar-trades select {
+    flex: 1 1 calc(50% - 4px);
+    width: calc(50% - 4px);
+  }
+
+  .staff-console .toolbar .muted {
+    flex: 1 1 auto;
+    font-size: 12px;
+    line-height: 1.5;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  .staff-console .toolbar .ledger-net {
+    flex: 1 1 100%;
+    order: 5;
+    margin-left: 0;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: var(--night-well, #f2faf7);
+    border: 1px solid var(--night-edge, #d5eee6);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+  }
+
+  .staff-console .toolbar .ledger-net b {
+    font-size: 16px;
+    margin-left: 8px;
+  }
+
+  .staff-console .toolbar .icon-btn {
+    min-width: 36px;
+    min-height: 36px;
+    margin-left: auto;
+    flex-shrink: 0;
+    border: 1px solid var(--line);
+  }
+
+  .staff-console .toolbar .primary,
+  .staff-console .toolbar .secondary {
+    min-height: 36px;
+    padding-inline: 11px;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+
+  .staff-console .toolbar.staff-toolbar-orders:not(:has(select)) .finder {
+    flex: 1 1 0%;
+    width: auto;
+  }
+
+  .staff-console .toolbar.staff-toolbar-orders:not(:has(select)) .icon-btn {
+    margin-left: 0;
+  }
+
+  .staff-console .toolbar.staff-toolbar-ledger .secondary,
+  .staff-console .toolbar.staff-toolbar-ledger .primary,
+  .staff-console .toolbar.staff-toolbar-stock .primary,
+  .staff-console .toolbar.staff-toolbar-stock .secondary {
+    flex: 1 1 0%;
+  }
+
+  .staff-console .toolbar.staff-toolbar-moves .secondary {
+    flex: 1 1 auto;
+  }
+
+  /* 通用卡片化表格容器（未改动模板的 WeekSchedule 保留独立横向滚动） */
+  .staff-console .scroll:has(.staff-table) {
+    overflow: visible;
+  }
+
+  .staff-console .scroll:has(.week) {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .staff-console .staff-table {
+    display: block;
+    width: 100%;
+    white-space: normal;
+  }
+
+  .staff-console .staff-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .staff-console .staff-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .staff-console .staff-table tbody tr.staff-card {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px 12px;
+    align-items: start;
+    padding: 14px;
+    border-top: 1px solid var(--line);
+    background: var(--night-surface, #fff);
+  }
+
+  .staff-console .staff-table tbody tr.staff-card:first-child {
+    border-top: 0;
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+    line-height: 1.45;
+    font-size: 13px;
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11.5px;
+    color: var(--mid);
+    font-weight: 450;
+    margin-bottom: 2px;
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td.cell-head {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td.cell-status {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    align-self: center;
+    text-align: right;
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td.cell-full {
+    grid-column: 1 / -1;
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td.cell-amount {
+    font-variant-numeric: tabular-nums;
+    font-weight: 640;
+    color: var(--ink);
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td.cell-head small,
+  .staff-console .staff-table tbody tr.staff-card > td.cell-full small,
+  .staff-console .staff-table tbody tr.staff-card > td small {
+    margin-left: 0;
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td.cell-actions {
+    grid-column: 1 / -1;
+    margin-top: 2px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--hair);
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td.cell-actions .actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td.cell-actions .actions :is(button, a) {
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: var(--night-well, #f3faf8);
+    border: 1px solid var(--night-edge, #d2eae3);
+    color: var(--teal-dark);
+    font-size: 13px;
+    font-weight: 560;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td.cell-actions .actions :is(button, a):hover:not(:disabled) {
+    background: var(--mint);
+    text-decoration: none;
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td.cell-actions .actions .danger {
+    background: var(--night-well, #fff5f4);
+    border-color: var(--night-edge-red, #f5c9c7);
+    color: var(--red);
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td.cell-actions .actions button:disabled {
+    opacity: 0.45;
+  }
+
+  /* WorkOrders：候诊号与患者姓名紧凑首行 */
+  .staff-console .staff-workorders tbody tr.staff-card > td.cell-ticket {
+    grid-column: 1;
+    grid-row: 1;
+    color: var(--teal);
+    font-size: 15px;
+    font-weight: 660;
+    align-self: center;
+  }
+
+  .staff-console .staff-workorders tbody tr.staff-card > td.cell-status {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  /* CashLedger：流水号与金额同排首行 */
+  .staff-console .staff-cashledger tbody tr.staff-card > td.cell-head {
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .staff-console .staff-cashledger tbody tr.staff-card > td.cell-amount-top {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    align-self: center;
+    text-align: right;
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* TradeList：展开详情行与长单号换行 */
+  .staff-console .staff-tradelist tbody tr.trade-detail-row {
+    display: block;
+    padding: 0 14px 14px;
+    border-top: 0;
+    background: var(--night-surface, #fff);
+  }
+
+  .staff-console .staff-tradelist tbody tr.trade-detail-row > td {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .staff-console .staff-tradelist .trade-info {
+    padding: 12px 14px;
+    font-size: 12.5px;
+  }
+
+  .staff-console .staff-tradelist .trade-info p {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+    line-height: 1.55;
+  }
+
+  .staff-console .staff-tradelist .trade-info button {
+    min-height: 36px;
+  }
+
+  /* Stockroom：预警值按钮可触达 + 指标卡微调 */
+  .staff-console .staff-stockroom tbody tr.staff-card > td.cell-head b {
+    font-size: 14.5px;
+    color: var(--ink);
+  }
+
+  .staff-console .staff-stockroom tbody tr.staff-card > td.cell-status {
+    text-align: right;
+  }
+
+  .staff-console .staff-stockroom .limit {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 34px;
+    padding: 2px 10px;
+    border-radius: 7px;
+    background: var(--night-well, #f3faf8);
+    border: 1px solid var(--night-edge, #cce6de);
+    border-bottom-style: solid;
+  }
+
+  /* StockMovements：数量变化胶囊右对齐首行 */
+  .staff-console .staff-movements tbody tr.staff-card > td.cell-head b {
+    font-size: 14.5px;
+    color: var(--ink);
+  }
+
+  /* Schedule：三列网格使科室、诊室、挂号费成排，进度条占满一行 */
+  .staff-console .staff-schedule tbody tr.staff-card {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .staff-console .staff-schedule tbody tr.staff-card > td.cell-head {
+    grid-column: 1 / 3;
+    grid-row: 1;
+    font-weight: 600;
+    font-size: 14.5px;
+    color: var(--ink);
+  }
+
+  .staff-console .staff-schedule tbody tr.staff-card > td.cell-status {
+    grid-column: 3;
+    grid-row: 1;
+    font-size: 13px;
+    color: var(--teal-dark);
+    font-weight: 580;
+  }
+
+  .staff-console .staff-schedule progress {
+    display: block;
+    width: 100%;
+    height: 7px;
+    margin: 6px 0 0;
+  }
+
+  /* 分页器 */
+  .staff-console .pager {
+    padding: 12px 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .staff-console .pager .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+@media (max-width: 640px) {
+  .staff-console .title-row {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .staff-console .title-row .datepick {
+    min-height: 34px;
+  }
+
+  .staff-console .toolbar.staff-toolbar-ledger .finder {
+    order: 1;
+  }
+
+  .staff-console .toolbar.staff-toolbar-ledger select {
+    order: 2;
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .staff-console .toolbar.staff-toolbar-ledger .icon-btn {
+    order: 2;
+    margin-left: 0;
+  }
+
+  .staff-console .toolbar.staff-toolbar-ledger .secondary,
+  .staff-console .toolbar.staff-toolbar-ledger .primary {
+    order: 3;
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+  }
+
+  .staff-console .toolbar.staff-toolbar-ledger .ledger-net {
+    order: 4;
+    margin-left: 0;
+  }
+
+  .staff-console .toolbar.staff-toolbar-stock .finder {
+    order: 1;
+    flex: 1 1 0%;
+    width: auto;
+  }
+
+  .staff-console .toolbar.staff-toolbar-stock .icon-btn {
+    order: 1;
+    margin-left: 0;
+  }
+
+  .staff-console .toolbar.staff-toolbar-stock .secondary,
+  .staff-console .toolbar.staff-toolbar-stock .primary {
+    order: 2;
+    flex: 1 1 0%;
+  }
+
+  .staff-console .toolbar.staff-toolbar-trades .muted,
+  .staff-console .toolbar.staff-toolbar-moves .muted {
+    order: 4;
+  }
+
+  .staff-console .toolbar.staff-toolbar-trades .secondary,
+  .staff-console .toolbar.staff-toolbar-moves .icon-btn {
+    order: 5;
+  }
+}
+
+@media (max-width: 420px) {
+  .staff-console .stock-metrics {
+    padding: 12px 12px 0;
+    gap: 8px;
+  }
+
+  .staff-console .stock-metrics button {
+    padding: 10px 9px;
+    gap: 8px;
+  }
+
+  .staff-console .stock-metrics i {
+    width: 29px;
+    height: 29px;
+    border-radius: 9px;
+  }
+
+  .staff-console .stock-metrics span {
+    font-size: 11.5px;
+  }
+
+  .staff-console .stock-metrics b {
+    font-size: 18px;
+  }
+
+  .staff-console .staff-table tbody tr.staff-card {
+    padding: 12px;
+    gap: 8px 10px;
+  }
+
+  .staff-console .staff-table tbody tr.staff-card > td.cell-actions .actions :is(button, a) {
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+}
+
+@media (max-width: 768px) and (pointer: coarse) {
+  .staff-console .toolbar select,
+  .staff-console .toolbar .primary,
+  .staff-console .toolbar .secondary,
+  .staff-console .toolbar .icon-btn,
+  .staff-console .pager .icon-btn,
+  .staff-console .staff-table tbody tr.staff-card > td.cell-actions .actions :is(button, a),
+  .staff-console .staff-stockroom .limit {
+    min-height: 44px;
+  }
+}

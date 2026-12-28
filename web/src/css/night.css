@@ -1,0 +1,85 @@
+/* Components keep their original light colors as fallbacks. Native print and
+   the public queue display do not inherit the user's screen preference. */
+@media screen {
+  html.dr-night {
+    color-scheme: dark;
+    --paper: #0d1a22;
+    --night-surface: #152732;
+    --night-well: #1b303b;
+    --night-title: #f0f8fb;
+    --night-copy: #d7e5ec;
+    --night-subtle: #afc4d0;
+    --night-edge: #3a5361;
+    --night-tint-blue: #203951;
+    --night-tint-mint: #123c3c;
+    --night-tint-amber: #443421;
+    --night-tint-red: #48292e;
+    --night-tint-violet: #352e51;
+    --night-copy-blue: #96c4ff;
+    --night-copy-mint: #75e2ca;
+    --night-copy-amber: #ffcb83;
+    --night-copy-red: #ffabb0;
+    --night-copy-violet: #d5baff;
+    --night-edge-mint: #377b70;
+    --night-edge-red: #93535a;
+    --night-edge-blue: #507398;
+    --night-edge-amber: #896844;
+    --night-solid-red: #b63545;
+    --night-solid-brand: #00796c;
+    --ink: var(--night-title);
+    --text: var(--night-copy);
+    --mid: var(--night-subtle);
+    --light: #9fb8c4;
+    --line: var(--night-edge);
+    --hair: #2c4551;
+    --teal: var(--night-copy-mint);
+    --teal-dark: #acf1db;
+    --mint: var(--night-tint-mint);
+    --blue: var(--night-copy-blue);
+    --red: var(--night-copy-red);
+    --orange: var(--night-copy-amber);
+    --shadow: 0 5px 21px #00101933;
+    --el-bg-color: var(--night-surface);
+    --el-bg-color-overlay: var(--night-surface);
+    --el-bg-color-page: var(--paper);
+    --el-border-color: var(--line);
+    --el-border-color-light: var(--line);
+    --el-border-color-lighter: var(--line);
+    --el-text-color-primary: var(--ink);
+    --el-text-color-regular: var(--text);
+    --el-text-color-secondary: var(--mid);
+    --el-text-color-placeholder: var(--light);
+    --el-color-primary: #008474;
+    --el-color-primary-dark-2: #00665b;
+    --el-color-primary-light-3: #007366;
+    --el-fill-color-blank: var(--night-well);
+    --el-fill-color-light: var(--night-tint-mint);
+    --el-dialog-bg-color: var(--night-surface);
+    --el-drawer-bg-color: var(--night-surface);
+    --el-mask-color: #030c13bb;
+  }
+  html.dr-night :is(.ops, .entry.admin, .entry.workbench) {
+    --teal: var(--night-copy-blue);
+    --teal-dark: #c4deff;
+    --mint: var(--night-tint-blue);
+    --night-solid-brand: #245c9f;
+    --tint: var(--night-copy-blue);
+  }
+  html.dr-night .entry.entry { --ground: var(--paper); --tint: var(--teal); }
+  html.dr-night .booking-dialog.booking-dialog { --accent: var(--night-copy-mint); }
+  .dr-night :is(input:not([type='checkbox'],[type='radio']), select, textarea) {
+    color: var(--ink);
+    background-color: #10212a;
+    border-color: var(--night-edge);
+  }
+  .dr-night ::placeholder {color:var(--light);opacity:1}
+  .dr-night input:is([type=checkbox],[type=radio]) { accent-color: var(--teal) }
+  .dr-night :focus-visible {outline-color:var(--night-copy-blue)}
+  .dr-night .el-button--primary { --el-button-text-color:white; --el-button-hover-text-color:white }
+  .dr-night .el-message-box { background-color: var(--night-surface); border-color: var(--line) }
+  .dr-night .el-message-box__header { color:var(--ink) }
+  .dr-night .el-message-box__message {color:var(--text)}
+  .dr-night :is(.visit-pass, .pay-scan) canvas {background:white}
+  .dr-night .scene {background:#e2f0ef}
+  .dr-night .plan2d { color:#142d43; background:#f7fbfb }
+}
