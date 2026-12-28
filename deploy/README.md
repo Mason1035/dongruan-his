@@ -12,6 +12,8 @@
 
 # 单机部署与升级手册
 
+[初始化脚本](prepare.sh) · [域名与 IP 证书续期](HTTPS.md) · [Nginx 配置](dongruan-his.nginx.conf) · [只读检查](check.sh) · [数据库备份](backup.sh)
+
 何睿负责服务器部署、数据库升级、证书与备份。何宇轩复核版本及权限，邸鑫业组织部署后的回归测试。
 
 本文面向使用 systemd 的单台 Linux 演示服务器，示例按 Debian 或 Ubuntu 常见目录编写。使用 JDK 17、MySQL 8.0、Nginx、OpenSSL 和 curl。一个 JAR 同时提供网页与接口，服务器无需安装 Node、Maven 或 Docker。
