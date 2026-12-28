@@ -1,18 +1,22 @@
+# 构建产物与依赖
 **/target/
 web/node_modules/
 web/dist/
-*.log
-*.iml
 *.tsbuildinfo
+e2e/node_modules/
+
+# 本机编辑器与系统文件
+*.iml
 .idea/
 .vscode/
 .DS_Store
+
+# 环境配置、私钥与数据库备份
 .env
 .env.*
 *.env
 private/
 deploy/private/
-*.pid
 *.key
 *.pem
 *.p12
@@ -21,6 +25,8 @@ deploy/private/
 *.dump
 *.local
 
-e2e/node_modules/
+# 运行日志、进程记录与浏览器测试输出
+*.log
+*.pid
 e2e/test-results/
 e2e/playwright-report/
