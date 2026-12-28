@@ -12,6 +12,12 @@
 
 # 浏览器联调指南
 
+| 想验证的场景 | 直接查看用例 |
+| --- | --- |
+| 一张就诊单跨岗位流转 | [挂号到取药](tests/07-care-flow.spec.mjs) · [分诊与回诊](tests/24-triage-revisit.spec.mjs) |
+| 重复操作和身份隔离 | [重复缴费](tests/04-duplicate-payment-single-ledger.spec.mjs) · [同科医生隔离](tests/02-same-dept-doctor-isolation.spec.mjs) |
+| 患者手机端 | [查报告](tests/18-patient-report-center.spec.mjs) · [处方与随访](tests/26-patient-rx-followup.spec.mjs) · [健康时间轴](tests/30-health-records.spec.mjs) |
+
 邸鑫业组织分岗回归，吴江负责患者小屏，张艺楷核对诊室与医技，贾钧翔核对收费，何睿提供独立测试环境，何宇轩按状态与授权规则验收。
 
 这套用例通过真实页面和业务接口创建虚构就诊卡、改动号源、模拟收款、提交报告和发药。用独立的临时 H2 实例运行。不要复用答辩中的服务器。关闭临时 Java 进程即可清除测试数据。
