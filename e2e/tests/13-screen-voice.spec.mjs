@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { apiCall, apiOk, loginViaUI, makeRequestKey } from './helpers.mjs'
+import { apiCall, apiOk, loginViaUI, makeRequestKey , testIdentity } from './helpers.mjs'
 
 const SHOT_DIR = process.env.HIS_SHOT_DIR || resolve('test-results/r5-shots')
 
@@ -455,6 +455,7 @@ test('本地真实 JDK17 + H2 多工号联调：R001 建号、双诊室医生叫
           day: today,
           slot: 'WALK_IN',
           realName: name,
+          idNumber: testIdentity(),
           age: 26,
           gender: '女',
           expectedFee: doctor.fee,

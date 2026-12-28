@@ -82,13 +82,24 @@ export async function cancelVisitIfActive(patientPage, visitId, revision) {
   })
 }
 
+// Non-issued 5199xx area code. Compute the check character independently of the app.
+export function testIdentity(age = 26, gender = '女') {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
+  const birthday = age === 0 ? '0101' : String(1 + Math.floor(Math.random() * 12)).padStart(2, '0')
+    + String(1 + Math.floor(Math.random() * 28)).padStart(2, '0')
+  const birthYear = Number(today.slice(0, 4)) - age - Number(today.slice(5).replace('-', '') < birthday)
+  const seq = (Math.floor(Math.random() * 499) + 1) * 2 - Number(gender === '男')
+  const base = '5199' + (10 + Math.floor(Math.random() * 90)) + birthYear + birthday + String(seq).padStart(3, '0')
+  const sum = [...base].reduce((s, digit) => (s + Number(digit)) * 2 % 11, 0)
+  return base + '10X98765432'[sum]
+}
+
 /** 真实注册一张虚构患者卡（注意后端 /api/account/register IP 限流 10 次/分钟） */
 export async function registerSamplePatient(page, { name, gender = '女', age = 26, password }) {
   await page.goto('/patient', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: '自助建卡' }).click()
   await page.locator('input[placeholder="填写模拟姓名"]').fill(name)
-  await page.locator('form.entry-form select').selectOption(gender)
-  await page.locator('input[placeholder="周岁"]').fill(String(age))
+  await page.getByPlaceholder('请输入18位身份证号码').fill(testIdentity(age, gender))
   await page.locator('#entry-password').fill(password)
   await page.locator('label.consent input[type="checkbox"]').check()
   // A long single-worker suite may reach the real ten-per-minute limit. Only retry

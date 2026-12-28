@@ -8,6 +8,7 @@ import {
   loginViaUI,
   makeRequestKey,
   registerSamplePatient,
+  testIdentity,
 } from './helpers.mjs'
 
 const button = (scope, name) =>
@@ -52,6 +53,7 @@ async function bookAndPayViaApi(page, portal, { doctor, day, slot, channel = 'WE
     day,
     slot,
     realName: profile.realName,
+    ...(!profile.id ? { idNumber: testIdentity(profile.age, profile.gender) } : {}),
     age: profile.age,
     gender: profile.gender,
     cardId: profile.id || undefined,
@@ -82,8 +84,10 @@ async function getVisit(page, portal, visitId) {
 /** 在真实管理员排班页切到目标未来日期 */
 async function switchManagerDay(mgrPage, day) {
   const dateInput = mgrPage.getByLabel('管理日期')
+  // Date.fill already sends change. A second event can select the old date during the board refresh.
   await dateInput.fill(day)
-  await dateInput.dispatchEvent('change')
+  await expect(mgrPage.getByRole('button', { name: '刷新当前工作日' })).toBeEnabled()
+  await expect(dateInput).toHaveValue(day)
   await expect(mgrPage.locator('.staff-schedule tbody tr').first()).toBeVisible({ timeout: 12_000 })
 }
 
@@ -288,6 +292,7 @@ test(realtime?'候补保留自然到期，下一人收到名额并挂号':'两�
       await expect(docRowUi).toHaveCount(1)
       await button(docRowUi, '临时停诊').click({ timeout: 12_000 })
       const dialog = mgrPage.locator('.el-dialog:visible')
+      await expect(dialog.locator('h3')).toContainText(daySusp)
       await dialog.getByLabel('停诊原因（仅内部留存）').fill('教学排班临时调整演练')
       await dialog.getByLabel('推荐同科替诊医生').selectOption('7')
       suspendedBackup = { day: daySusp, doctorId: 1 }
