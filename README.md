@@ -14,7 +14,7 @@
 
 从患者手机挂号到药房发药，跟着**同一张就诊单**看清一次门诊怎样跨岗位流转。患者在手机上查看下一步，护士和医生在工作台接力，检查、检验、收费与药房各自处理经授权的业务。管理人员可以回查每一步的状态、费用和经办记录。
 
-[下载本机演示版](https://github.com/Mason1035/dongruan-his/releases/download/v4.0.0/dongruan-his-4.0.0.zip) · [五分钟演示](答辩演示卡.md) · [项目合订本](docs/东软云医疗实训文档合订本.pdf) · [需求矩阵](docs/需求追踪矩阵.xlsx) · [部署指南](deploy/README.md) · [域名与 IP 双入口](deploy/HTTPS.md)
+[下载本机演示版](https://github.com/Mason1035/dongruan-his/releases/download/v4.0.0/dongruan-his-4.0.0.zip) · [五分钟演示](答辩演示卡.md) · [项目合订本](docs/东软云医疗实训文档合订本.pdf) · [需求矩阵](docs/需求追踪矩阵.xlsx) · [部署指南](deploy/README.md) · [域名与 IP 双入口](deploy/HTTPS.md) · [源码导航](#工程和教学约束)
 
 > 本项目用于课程实训。患者、医护身份和诊疗记录均为模拟数据，缴费、退款及发药只在演示系统内生效。请勿接入真实患者信息，或用于临床诊疗和实际结算。
 
@@ -86,7 +86,7 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 
 ## 文档与验收
 
-[查看全部 10 册 Word 与 PDF](docs/分册/) · [下载完整文档包](https://github.com/Mason1035/dongruan-his/releases/download/v4.0.0/dongruan-his-docs-4.0.0.zip) · [可编辑系统图](docs/图源/东软云医疗系统图.drawio) · [第三组分工](立项与分工表.md)
+[10 册文档与 9 张系统图索引](docs/README.md) · [下载完整文档包](https://github.com/Mason1035/dongruan-his/releases/download/v4.0.0/dongruan-his-docs-4.0.0.zip) · [可编辑系统图](docs/图源/东软云医疗系统图.drawio) · [第三组分工](立项与分工表.md)
 
 | 阅读目的 | 入口 |
 | --- | --- |
@@ -107,13 +107,17 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 
 ## 工程和教学约束
 
-| 目录 | 分工 |
+| 目录与导读 | 模块职责 |
 | --- | --- |
-| his-common | 角色、领域模型、RestBean、原生 MyBatis 映射及通用校验 |
-| his-drugstore | 多批次库存、处方预留、近效期先出、发退药及批次流水 |
-| his-outpatient | Spring Boot 3.5.14 启动、三端鉴权、预约与报到、门诊状态、模拟支付、运营、助手和集成测试 |
-| web | Vue 3、TypeScript、Vite、Pinia、Vue Router、Element Plus、Axios、Three.js 院内导览与二维降级 |
-| deploy | 单机 MySQL 8、systemd 与 Nginx 模板，建库、升级及只读检查脚本 |
+| [his-common](his-common/README.md) | 角色、领域模型、RestBean、原生 MyBatis 映射及通用校验 |
+| [his-drugstore](his-drugstore/README.md) | 多批次库存、处方预留、近效期先出、发退药及批次流水 |
+| [his-outpatient](his-outpatient/README.md) | Spring Boot 3.5.14 启动、三端鉴权、预约与报到、门诊状态、模拟支付、运营、助手和集成测试 |
+| [web](web/README.md) | Vue 3、TypeScript、Vite、Pinia、Vue Router、Element Plus、Axios、Three.js 院内导览与二维降级 |
+| [deploy](deploy/README.md) | 单机 MySQL 8、systemd 与 Nginx 模板，建库、升级及只读检查脚本 |
+| [scripts](scripts/README.md) | 从源码构建 JAR，或在 macOS 和 Windows 启动本机演示 |
+| [e2e](e2e/README.md) | 用独立样例库验证多岗位流程、移动端和异常场景 |
+| [docs](docs/README.md) | 按课程分册查需求、设计、测试和系统图 |
+| [文档规范](文档规范/README.md) | 第三组封面信息、Word 模板与不同文件格式的排版示例 |
 
 按项目要求升级 JDK 17、Spring Boot 3 和 Vue 3。保留 Maven 三模块与 19 个原生 MyBatis Mapper，身份与部分运营查询使用 JdbcTemplate。MySQL 使用逻辑关联，原有 15 张业务表扩展为 72 张。2.0 增加账号、授权、审计、知识库、服务设置、已读位置、分时预约、合并支付与医嘱附页。2.1 增加登录会话、药品批次及流水、临床模板、半天限额、现场号归属和目录停用记录。3.0 系列新增 15 张表，覆盖预约、凭证、临床、采购、交班、服务文档与助手配置。3.0.8 增加独立的诊前自述表。4.0 在原有 48 张表上增加 24 张业务表，保留原就诊号和收款流水。Flyway 升级库另有一张迁移记录表。药房与门诊共享事务和进程。三个入口分别有登录、布局、导航和授权边界，前端共用一份构建产物。
 
