@@ -124,8 +124,9 @@ export async function registerSamplePatient(page, { name, gender = '女', age = 
   await expect(page.getByRole('heading', { name: '建卡成功' })).toBeVisible()
   const card = Number(await page.locator('.card-keys b').first().innerText())
   expect(card).toBeGreaterThan(0)
-  await expect(page.getByRole('button', { name: '复制恢复码' })).toBeVisible()
-  await page.getByRole('button', { name: '已保存，进入患者服务' }).click()
+  await expect(page.locator('.card-keys b')).toHaveCount(1)
+  await expect(page.locator('.entry-form')).not.toContainText('恢复码')
+  await page.getByRole('button', { name: '进入患者服务', exact: true }).click()
   await page.locator('.care-app').waitFor({ state: 'visible' })
   return { card, name }
 }

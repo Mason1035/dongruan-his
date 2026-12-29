@@ -104,7 +104,7 @@ test(realtime?'候补保留自然到期，下一人收到名额并挂号':'两�
   test.setTimeout(realtime ? 770_000:120_000)
   const runTag = String(Date.now()).slice(-5)
 
-  // 注册两位独立新虚构患者（不打印密码或恢复码）
+  // 注册两位独立新虚构患者（不打印密码）
   await patientA.setViewportSize({ width: 390, height: 844 })
   const infoA = await registerSamplePatient(patientA, {
     name: `验收甲${runTag}`,

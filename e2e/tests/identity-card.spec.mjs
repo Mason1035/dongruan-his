@@ -53,7 +53,7 @@ async function visitCode(page, action) {
   return list.code
 }
 
-test('本机手机号绑定与登录、电子码核验报到、实体卡核验和解绑', async ({ page, context, request }) => {
+test('模拟手机号补绑与重置密码、电子码核验报到、实体卡核验和解绑', async ({ page, context, request }) => {
   test.setTimeout(120000)
   context.setDefaultTimeout(16000)
   const errors = []
@@ -62,7 +62,7 @@ test('本机手机号绑定与登录、电子码核验报到、实体卡核验�
   context.on('page', monitor)
   await page.setViewportSize({ width: 320, height: 667 })
   const mobile = '139' + String(Date.now()).slice(-8)
-  const password = 'Phone-Demo-22'
+  const password = 'Phone-Demo-22', updated = 'Phone-Revised-39'
   const { card, name } = await registerSamplePatient(page, { name: '模拟读卡', password })
   await expect(page.locator('.patient-card')).not.toContainText(name)
   await button(page, '大字模式').click()
@@ -76,14 +76,22 @@ test('本机手机号绑定与登录、电子码核验报到、实体卡核验�
   await button(page, '确认绑定').click()
   await expect(page.locator('.phone-settings')).toContainText('139****' + mobile.slice(-4))
   await button(page, '退出登录').click()
-  const other = await request.post('/api/account/phone/login-code', {
+  const other = await request.post('/api/account/phone/reset-code', {
     headers: { 'X-Portal': 'patient' },
     data: { mobile },
   })
   expect(other.status()).toBe(403)
-  await button(page, '手机号登录').click()
+  await expect(button(page, '手机号登录')).toHaveCount(0)
+  await button(page, '忘记密码').click()
   await verifyMobile(page, mobile)
   await fits(page)
+  await page.locator('#entry-password').fill(updated)
+  await page.getByLabel('确认新密码').fill(updated)
+  await button(page, '重置密码').click()
+  await expect(page.locator('.reset-success')).toContainText('密码已重置')
+  await expect(page.locator('[autocomplete=username]')).toHaveValue(String(card))
+  await expect(page.locator('#entry-password')).toHaveValue('')
+  await page.locator('#entry-password').fill(updated)
   await button(page, '登录').click()
   await expect(page.locator('.patient-card')).toBeVisible()
   const board = await apiOk(page, 'patient', '/board')
@@ -167,7 +175,7 @@ test('本机手机号绑定与登录、电子码核验报到、实体卡核验�
     await button(form, '结束核验').click()
     await profile(page)
     await button(page, '解绑').click()
-    await page.getByLabel('本人就诊卡密码').fill(password)
+    await page.getByLabel('本人就诊卡密码').fill(updated)
     await page.locator('.phone-consent input').check()
     await button(page, '确认解绑').click()
     await expect(page.locator('.phone-settings')).toContainText('已解绑')

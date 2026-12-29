@@ -22,32 +22,30 @@ class AdminCareTest extends ClinicSupport {
         var root = role("ROOT");
         String path = "/account/reissue";
         var data = new HashMap<String, Object>(Map.of(
-                "card", id, "name", "其他人", "reason", "恢复码遗失", "requestKey", key(), "confirmed", true));
+                "card", id, "name", "其他人", "reason", "无法使用绑定手机号", "requestKey", key(), "confirmed", true));
         expect(role("M001"), "POST", path, data, 403);
         expect(role("REG"), "POST", path, data, 403);
         expect(root, "POST", path, data, 409);
         get(owner, "/board");
         data.put("name", "补卡测试");
+        data.put("password", "Before-1900");
+        expect(root, "POST", path, data, 409);
+        data.put("password", "Updated-1900");
         var response = post(root, path, data);
         assertThat(response.path("card").asLong()).isEqualTo(id);
-        String code = response.path("code").asText();
-        assertThat(code).isNotBlank().isNotEqualTo(fresh.path("code").asText());
+        assertThat(fresh.has("code")).isFalse();
+        assertThat(response.has("code")).isFalse();
+        assertThat(response.toString()).doesNotContain("Updated-1900");
         expect(root, "POST", path, data, 409);
         assertThat(get(root, "/admin/directory").path("audit").toString())
                 .contains("补发就诊凭据")
-                .doesNotContain(code);
+                .doesNotContain("Updated-1900");
         expect(owner, "GET", "/board", null, 401);
         expect(delegated, "GET", "/board", null, 401);
         var other = role("2");
         expect(other, "POST", "/account/switch", Map.of("card", id), 403);
         expect(other, "POST", "/account/link", Map.of("code", outstanding), 409);
         expect("", "POST", "/login", old, 401);
-        var reset = new HashMap<String, Object>(
-                Map.of("card", id, "password", "Updated-1900", "code", fresh.path("code").asText()));
-        expect("", "POST", "/account/recover", reset, 403);
-        reset.put("code", code);
-        post("", "/account/recover", reset);
-        expect("", "POST", "/account/recover", reset, 403);
         String updated = post("", "/login", Map.of("account", "" + id, "password", "Updated-1900"))
                                  .path("token")
                                  .asText();

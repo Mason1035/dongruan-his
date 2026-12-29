@@ -20,19 +20,19 @@ class DemoSmsTest {
 
     @Test
     void resendAndTimeoutAreEnforcedAtTheBoundaryAndTheOldCodeNeverComesBack() {
-        var first = sms.issue("login", "one");
+        var first = sms.issue("reset", "one");
         clock.now = clock.now.plusSeconds(29);
-        assertThatThrownBy(() -> sms.issue("login", "one")).isInstanceOf(Fault.class);
+        assertThatThrownBy(() -> sms.issue("reset", "one")).isInstanceOf(Fault.class);
         clock.now = clock.now.plusSeconds(1);
-        var second = sms.issue("login", "one");
-        assertThatThrownBy(() -> sms.consume("login", "one", first.challenge(), first.demoCode()))
+        var second = sms.issue("reset", "one");
+        assertThatThrownBy(() -> sms.consume("reset", "one", first.challenge(), first.demoCode()))
                 .isInstanceOf(Fault.class);
         assertThatThrownBy(() -> sms.consume("bind", "one", second.challenge(), second.demoCode()))
                 .isInstanceOf(Fault.class);
-        assertThatThrownBy(() -> sms.consume("login", "two", second.challenge(), second.demoCode()))
+        assertThatThrownBy(() -> sms.consume("reset", "two", second.challenge(), second.demoCode()))
                 .isInstanceOf(Fault.class);
         clock.now = clock.now.plusSeconds(120);
-        assertThatThrownBy(() -> sms.consume("login", "one", second.challenge(), second.demoCode()))
+        assertThatThrownBy(() -> sms.consume("reset", "one", second.challenge(), second.demoCode()))
                 .isInstanceOf(Fault.class);
     }
 
@@ -48,13 +48,13 @@ class DemoSmsTest {
 
     @Test
     void simultaneousSubmissionsConsumeExactlyOneCode() throws Exception {
-        var message = sms.issue("login", "one");
+        var message = sms.issue("reset", "one");
         var pool = Executors.newFixedThreadPool(2);
         var start = new CyclicBarrier(2);
         Callable<Boolean> submit = () -> {
             start.await(3, TimeUnit.SECONDS);
             try {
-                sms.consume("login", "one", message.challenge(), message.demoCode());
+                sms.consume("reset", "one", message.challenge(), message.demoCode());
                 return true;
             } catch (Fault alreadyUsed) {
                 return false;

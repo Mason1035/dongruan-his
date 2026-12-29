@@ -68,7 +68,7 @@ class IdentityTest extends ClinicSupport {
     }
 
     @Test
-    void recoveryAndRevocationRequireNewAuthorization() throws Exception {
+    void passwordRotationAndRevocationRequireNewAuthorization() throws Exception {
         var created = post("", "/account/register",
                 Map.of("idNumber", testIdentity(23, "女"), "name", "建卡测试", "age", 23, "gender", "女", "password", "Example-0101", "confirmed",
                         true));
@@ -89,10 +89,11 @@ class IdentityTest extends ClinicSupport {
         String nextOwner = role("2");
         post(nextOwner, "/account/link", Map.of("code", post(a, "/account/invite", Map.of()).asText()));
         expect(member, "GET", "/board", null, 401);
-        var reset = Map.of("card", id, "code", created.get("code").asText(), "password", "Example-0102");
-        post("", "/account/recover", reset);
+        assertThat(created.has("code")).isFalse();
+        assertThat(post(a, "/account/password", Map.of("original", "Example-0101", "password", "Example-0102"))
+                .asBoolean()).isTrue();
         expect(a, "GET", "/board", null, 401);
-        expect("", "POST", "/account/recover", reset, 403);
+        expect(nextOwner, "POST", "/account/switch", Map.of("card", id), 403);
         post("", "/login", Map.of("account", "" + id, "password", "Example-0102"));
     }
 
