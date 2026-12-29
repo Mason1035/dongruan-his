@@ -80,6 +80,4 @@
   .dr-night .el-message-box__header { color:var(--ink) }
   .dr-night .el-message-box__message {color:var(--text)}
   .dr-night :is(.visit-pass, .pay-scan) canvas {background:white}
-  .dr-night .scene {background:#e2f0ef}
-  .dr-night .plan2d { color:#142d43; background:#f7fbfb }
 }

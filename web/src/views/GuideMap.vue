@@ -1,572 +1,218 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useHis } from '../store'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { Box, DoorOpen, Mouse, RotateCw } from 'lucide-vue-next'
 import type { campus } from './campus'
+import Directory from './wayfinding/Directory.vue'
 import FloorPlan2D from './wayfinding/FloorPlan2D.vue'
 import RoutePanel from './wayfinding/RoutePanel.vue'
-import {
-  buildRouteSegments,
-  floorMeta,
-  resolveTarget,
-  zoneKind,
-  zoneTag,
-  type RouteMode,
-} from './wayfinding/wayfindingData'
+import { floors, places, type MapView, type Place, type RouteMode } from './wayfinding/wayfindingData'
 
-const props = defineProps<{ rooms: string[][]; start: number }>()
-const h = useHis()
+const props = defineProps<{ start: Place; address: string }>()
 const host = ref<HTMLElement>()
-const label = ref<HTMLElement>()
-
-const resolved = computed(() => resolveTarget(props.rooms, props.start))
-const floor = ref(resolved.value.valid ? resolved.value.floor : 1)
-const slot = ref(resolved.value.valid ? resolved.value.slot : 0)
-const previewFloor = ref(floor.value)
+const stage = ref<HTMLElement>()
+const help = ref<HTMLDetailsElement>()
+const motionPref = window.matchMedia('(prefers-reduced-motion: reduce)')
+const reduced = ref(motionPref.matches)
+function onMotionChange() { reduced.value = motionPref.matches }
+function closeHelp(event: Event) {
+  if (help.value?.open && event.target instanceof Node && !help.value.contains(event.target)) help.value.open = false
+}
+const query = ref('')
+const target = shallowRef(props.start)
+const floor = ref(props.start.floor)
 const routeMode = ref<RouteMode>('standard')
-const reducedMotion = ref(
-  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-)
-
-const mapMode = ref(false)
-const fallback = ref(false)
-const fallbackReason = ref('')
+const flat = ref(false)
+const fallback = ref('')
 const ready = ref(false)
-
+const rooms = computed(() => places.filter((p) => p.floor === floor.value))
+const view = computed<MapView>(() => ({
+  floor: floor.value, targetFloor: target.value.floor, slot: target.value.slot, mode: routeMode.value,
+}))
+const preview = computed(() => floor.value !== target.value.floor)
+const accessible = computed(() => routeMode.value === 'accessible')
+const floorName = computed(() => floors[floor.value - 1]!.name)
 let scene: ReturnType<typeof campus> | undefined
 
-const place = computed(() => props.rooms[floor.value - 1]?.[slot.value] ?? '')
-const currentKind = computed(() => zoneKind(place.value, floor.value, slot.value))
-const doctors = computed(() =>
-  h.board.doctors.filter((d) => d.department === place.value && d.room.startsWith(floor.value + 'F · ')),
-)
-const crossFloorDoctors = computed(() =>
-  h.board.doctors.filter((d) => d.department === place.value && !d.room.startsWith(floor.value + 'F · ')),
-)
-const mismatchNotice = computed(() => {
-  if (!crossFloorDoctors.value.length) return ''
-  return `注意：本科室部分医生当前诊室位于其他楼层（${crossFloorDoctors.value
-    .map((d) => `${d.name} ${d.room}`)
-    .join('、')}），请以就诊凭证地址为准。`
-})
-
-const segments = computed(() =>
-  resolved.value.valid ? buildRouteSegments(floor.value, slot.value, place.value, routeMode.value, doctors.value) : [],
-)
-
-function select(f: number, n: number) {
-  const row = props.rooms[f - 1]
-  if (!row || !row[n]) return
+function showFloor(f: number) {
+  if (!floors[f - 1]) return
   floor.value = f
-  slot.value = n
-  previewFloor.value = f
+  scene?.reset()
 }
-
-function focusFloor(f: number) {
-  previewFloor.value = f
-  scene?.previewFloor(f)
+function pick(p: Place) {
+  query.value = ''
+  target.value = p
+  showFloor(p.floor)
 }
-
-function setMode(next: RouteMode) {
-  routeMode.value = next
-  scene?.setMode(next)
+function locate(p: Place) {
+  pick(p)
+  revealMap()
 }
-
-function toggleAccessible() {
-  setMode(routeMode.value === 'accessible' ? 'standard' : 'accessible')
+function followStep(n: number) {
+  showFloor(n)
+  revealMap()
 }
-
-function toggleReducedMotion() {
-  reducedMotion.value = !reducedMotion.value
-  scene?.setReducedMotion(reducedMotion.value)
+async function revealMap() {
+  await nextTick()
+  if (!stage.value) return
+  const main = stage.value.closest('main')
+  const top = main && getComputedStyle(main).overflowY === 'auto' ? main.getBoundingClientRect().top : 0
+  if (stage.value.getBoundingClientRect().top < top) {
+    stage.value.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }
 }
-
-function handleSceneLost() {
-  fallback.value = true
-  mapMode.value = true
-  fallbackReason.value = '浏览器 WebGL 渲染上下文已中断，已自动切换为二维平面图与文字路线指引。'
+function toggleRoute() {
+  routeMode.value = accessible.value ? 'standard' : 'accessible'
+  if (preview.value && floor.value !== 1) showFloor(target.value.floor)
 }
-
+function fallbackToPlan(reason: string) {
+  fallback.value = reason
+  flat.value = true
+  scene?.dispose()
+  scene = undefined
+}
 function handleKey(e: KeyboardEvent) {
-  if (e.key === 'ArrowLeft') {
-    e.preventDefault()
-    scene?.rotate(-1)
-  } else if (e.key === 'ArrowRight') {
-    e.preventDefault()
-    scene?.rotate(1)
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault()
-    scene?.tilt(-1)
-  } else if (e.key === 'ArrowDown') {
-    e.preventDefault()
-    scene?.tilt(1)
-  } else if (e.key === '+' || e.key === '=') {
-    e.preventDefault()
-    scene?.zoom(1.18)
-  } else if (e.key === '-' || e.key === '_') {
-    e.preventDefault()
-    scene?.zoom(0.84)
-  } else if (['1', '2', '3', '4'].includes(e.key)) {
-    e.preventDefault()
-    focusFloor(Number(e.key))
-  } else if (e.key.toLowerCase() === 'e') {
-    e.preventDefault()
-    toggleAccessible()
-  } else if (e.key.toLowerCase() === 'r' || e.key === '0') {
-    e.preventDefault()
-    previewFloor.value = floor.value
-    scene?.reset()
-  }
+  if (e.metaKey || e.ctrlKey || e.altKey) return
+  const key = e.key.toLowerCase()
+  if (key === 'escape' && help.value?.open) {
+    help.value.open = false
+    help.value.querySelector('summary')?.focus()
+  } else if (/^[1-4]$/.test(key)) showFloor(Number(key))
+  else if (key === 'e') toggleRoute()
+  else if (key === 'r' || key === '0') showFloor(target.value.floor)
+  else if (flat.value || !scene) return
+  else if (key === 'arrowleft' || key === 'arrowright') scene.rotate(key === 'arrowleft' ? -1 : 1)
+  else if (key === 'arrowup' || key === 'arrowdown') scene.tilt(key === 'arrowup' ? -1 : 1)
+  else if (key === '+' || key === '=') scene.zoom(1.2)
+  else if (key === '-' || key === '_') scene.zoom(1 / 1.2)
+  else return
+  e.preventDefault()
+  e.stopPropagation()
 }
 
-watch(
-  () => props.start,
-  (index) => {
-    const next = resolveTarget(props.rooms, index)
-    if (!next.valid) return
-    select(next.floor, next.slot)
-  },
-)
-
-watch([floor, slot], () => {
-  scene?.set(floor.value, slot.value)
+// Opening another doctor's link in the same department must also reset a manual selection.
+watch([() => props.start, () => props.address], ([place]) => pick(place))
+watch(floor, () => {
+  if (!reduced.value) {
+    stage.value?.querySelector('.map-frame')?.animate?.(
+      [{ opacity: 0.64, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 180, easing: 'ease-out' },
+    )
+  }
 })
-
-let mql: MediaQueryList | undefined
-const onMotionChange = (ev: MediaQueryListEvent) => {
-  reducedMotion.value = ev.matches
-  scene?.setReducedMotion(ev.matches)
-}
-
+watch(view, (v) => { if (!flat.value) scene?.show(v) })
+watch(flat, async (isFlat) => {
+  await nextTick()
+  if (!scene) return
+  scene.pause(isFlat)
+  if (!isFlat) scene.show(view.value)
+})
 onMounted(async () => {
-  if (typeof window !== 'undefined') {
-    mql = window.matchMedia('(prefers-reduced-motion: reduce)')
-    mql.addEventListener?.('change', onMotionChange)
-  }
-  if (!resolved.value.valid) {
-    ready.value = true
-    return
-  }
+  motionPref.addEventListener('change', onMotionChange)
+  document.addEventListener('pointerdown', closeHelp)
+  document.addEventListener('focusin', closeHelp)
   try {
     const { campus } = await import('./campus')
-    if (!host.value || !label.value) return
-    scene = campus(
-      host.value,
-      label.value,
-      (n) => select(previewFloor.value, n),
-      handleSceneLost,
-      {
-        rooms: props.rooms,
-        mode: routeMode.value,
-        reducedMotion: reducedMotion.value,
-      },
-    )
-    scene.set(floor.value, slot.value)
+    if (!host.value) return
+    scene = campus(host.value, (i) => pick(rooms.value[i]!), () => fallbackToPlan('三维视图中断，已切换为平面图。'))
+    scene.show(view.value)
+    if (flat.value) scene.pause(true)
   } catch {
-    fallback.value = true
-    mapMode.value = true
-    fallbackReason.value = '当前设备不支持 WebGL 3D 渲染，已自动切换为二维平面图与文字路线指引。'
+    fallbackToPlan('三维视图不可用，已切换为平面图。')
   } finally {
     ready.value = true
   }
 })
-
 onBeforeUnmount(() => {
-  mql?.removeEventListener?.('change', onMotionChange)
+  motionPref.removeEventListener('change', onMotionChange)
+  document.removeEventListener('pointerdown', closeHelp)
+  document.removeEventListener('focusin', closeHelp)
   scene?.dispose()
 })
 </script>
 
 <template>
-  <!-- 地址未收录或 start 越界：明确展示文字核对指引，绝不误导至 1F 默认房间 -->
-  <section v-if="!resolved.valid" class="guide-invalid panel" role="alert">
-    <I name="CircleAlert" :size="26" />
-    <div>
-      <h2>未在楼层图中找到该地点</h2>
-      <p>{{ resolved.reason }}</p>
-      <p class="invalid-sub">请按就诊凭证或消息中心中的最新楼层地址前往，或向一楼大厅导诊台确认。</p>
-      <div class="invalid-actions">
-        <button type="button" class="secondary" @click="select(1, 1); mapMode = true">
-          浏览 1F 候诊大厅
-        </button>
-      </div>
+  <div class="wayfinder" :class="{ reduced }">
+    <div class="guide-layout">
+      <section class="map-stage" aria-label="门诊楼导览" ref="stage" @keydown="handleKey">
+        <header class="stage-head">
+          <div class="floor-title" aria-live="polite">
+            <span>门诊楼</span><b>{{ floor }}F</b><strong>{{ floorName }}</strong>
+          </div>
+          <div v-if="!fallback" class="map-mode" role="group" aria-label="导览视图">
+            <button type="button" aria-label="3D 导览" :aria-pressed="!flat" @click="flat = false">
+              <Box :size="16" aria-hidden="true"/>3D<span>导览</span>
+            </button>
+            <button type="button" :aria-pressed="flat" @click="flat = true"><I name="Map" :size="16"/>平面图</button>
+          </div>
+          <span v-else>平面图</span>
+        </header>
+        <div class="map-view">
+          <div role="group" aria-label="切换楼层" class="floor-rail">
+            <button v-for="f in [4, 3, 2, 1]" :key="f" type="button"
+              :title="floors[f-1]!.name" :aria-label="`${f}F ${floors[f-1]!.name}`"
+              :aria-pressed="floor === f" :class="{ destination: target.floor === f }"
+              @click="showFloor(f)">{{ f }}F</button>
+          </div>
+          <div class="map-frame" role="region" tabindex="0"
+            aria-label="门诊楼楼层图。数字 1 到 4 切换楼层，E 切换无障碍路线，R 返回目的地。三维视图可用方向键旋转，加减键缩放。">
+            <div class="model" ref="host" v-show="!flat" :class="{ ready }">
+              <button v-for="p in rooms" type="button" :key="p.slot" :data-anchor="p.slot"
+                class="nameplate" :aria-pressed="target.name === p.name" @click="pick(p)">
+                <I :name="target.name === p.name ? 'MapPin' : p.icon" :size="16" :weight="2"/>{{ p.name }}
+              </button>
+              <span v-show="floor === 1" data-anchor="3" class="facility entry-sign">
+                <DoorOpen :size="15" aria-hidden="true"/>{{ accessible ? '无障碍坡道' : '南侧正门' }}
+              </span>
+              <span data-anchor="4" class="facility lift-sign"
+                :class="{ via: accessible && target.floor > 1 && (!preview || floor === 1) }">
+                <I name="ArrowUpDown" :size="14"/>直梯
+              </span>
+              <span data-anchor="5" class="facility stair-sign"
+                :class="{ via: !accessible && target.floor > 1 && (!preview || floor === 1) }">
+                <I name="ArrowUpRight" :size="14"/>扶梯
+              </span>
+              <span class="north" aria-hidden="true">北<i></i></span>
+            </div>
+            <p v-if="!flat && !ready" role="status" class="map-loading">正在加载楼层图…</p>
+            <FloorPlan2D v-if="flat" :view="view" :rooms="rooms" @pick="pick"/>
+          </div>
+        </div>
+        <footer class="stage-foot">
+          <button v-if="preview" type="button" class="back-target" @click="showFloor(target.floor)">
+            <I name="LocateFixed" :size="16"/>返回 {{ target.floor }}F · {{ target.name }}
+          </button>
+          <p v-else-if="!flat" class="hint"><Mouse :size="16" aria-hidden="true"/>拖动旋转 · 滚轮缩放 · 点击诊区定位</p>
+          <p v-else-if="!fallback" class="hint">点击诊区查看路线</p>
+          <details class="guide-help" ref="help">
+            <summary aria-label="导览说明" title="导览说明"><I name="CircleHelp" :size="18"/></summary>
+            <div>
+              <strong>导览说明</strong>
+              <p>绿色圆点为起点，蓝色线路指向目的地。跨楼层时可点击路线步骤查看该层。</p>
+              <p>楼层图为教学示意，请以就诊凭证和现场标识为准。</p>
+              <p class="shortcuts">聚焦地图后，按 1–4 切换楼层，E 切换无障碍路线，R 复位。三维视图中用方向键旋转，＋／－ 缩放。</p>
+              <label><input type="checkbox" v-model="reduced"/>减少动效</label>
+            </div>
+          </details>
+          <div v-if="!flat" class="view-tools" role="group" aria-label="三维视角控制">
+            <button type="button" aria-label="左旋视角" title="左旋视角" @click="scene?.rotate(-1)"><I name="RotateCcw"/></button>
+            <button type="button" aria-label="右旋视角" title="右旋视角" @click="scene?.rotate(1)"><RotateCw :size="18" aria-hidden="true"/></button>
+            <i></i>
+            <button type="button" aria-label="缩小" title="缩小" @click="scene?.zoom(1 / 1.2)"><I name="Minus"/></button>
+            <button type="button" aria-label="放大" title="放大" @click="scene?.zoom(1.2)"><I name="Plus"/></button>
+            <i></i>
+            <button type="button" aria-label="复位视角" title="复位视角" @click="showFloor(target.floor)"><I name="LocateFixed"/></button>
+          </div>
+          <p v-if="fallback" class="fallback-banner" role="status">{{ fallback }}</p>
+        </footer>
+      </section>
+
+      <aside class="directions">
+        <Directory v-model:query="query" :target="target" @pick="locate" />
+        <RoutePanel :target="target" :active-floor="floor" :mode="routeMode"
+          @toggle="toggleRoute" @preview="followStep"/>
+      </aside>
     </div>
-  </section>
-
-  <div v-else class="guide guide-v3 panel" :class="{ 'motion-reduced': reducedMotion }">
-    <section class="destinations" aria-label="楼层与目的地列表">
-      <div class="dest-header">
-        <h2>门诊楼导览</h2>
-        <small>点击切换目标</small>
-      </div>
-      <div v-for="f in [4, 3, 2, 1]" :key="f" class="floor-group">
-        <button
-          type="button"
-          class="floor"
-          :class="{ active: floor === f, previewing: previewFloor === f && floor !== f }"
-          :aria-pressed="previewFloor === f"
-          @click="focusFloor(f)"
-        >
-          {{ f }}F <span>{{ floorMeta(f).subtitle }}</span>
-          <em v-if="floor === f" class="target-dot">目标</em>
-        </button>
-        <div class="room-list">
-          <button
-            v-for="(r, i) in rooms[f - 1] ?? []"
-            :key="r"
-            type="button"
-            :aria-pressed="floor === f && slot === i"
-            :class="{ picked: floor === f && slot === i }"
-            @click="select(f, i)"
-          >
-            {{ r }}
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <section class="mapstage">
-      <!-- 顶部视图控制条 -->
-      <div class="top-controls">
-        <div v-if="!fallback" class="switchbar" role="group" aria-label="导览视图">
-          <button
-            type="button"
-            :aria-pressed="!mapMode"
-            :class="{ picked: !mapMode }"
-            @click="mapMode = false"
-          >
-            3D 导览
-          </button>
-          <button
-            type="button"
-            :aria-pressed="mapMode"
-            :class="{ picked: mapMode }"
-            @click="mapMode = true"
-          >
-            平面图
-          </button>
-        </div>
-
-        <div class="quick-flags">
-          <button
-            type="button"
-            class="flag-btn"
-            :class="{ on: routeMode === 'accessible' }"
-            :aria-pressed="routeMode === 'accessible'"
-            @click="toggleAccessible"
-          >
-            <I name="ArrowUpRight" :size="15" />
-            <span>{{ routeMode === 'accessible' ? '电梯路线已开' : '电梯无障碍' }}</span>
-          </button>
-          <button
-            type="button"
-            class="flag-btn"
-            :class="{ on: reducedMotion }"
-            :aria-pressed="reducedMotion"
-            @click="toggleReducedMotion"
-          >
-            <I :name="reducedMotion ? 'Pause' : 'Play'" :size="14" />
-            <span>{{ reducedMotion ? '动效已减' : '减少动效' }}</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- 3D WebGL 视图 -->
-      <div
-        v-show="!mapMode && !fallback"
-        ref="host"
-        class="scene"
-        tabindex="0"
-        role="region"
-        aria-label="门诊楼三维导览模型，使用方向键旋转与俯仰，加减键缩放，数字键 1 至 4 切楼，E 切换无障碍电梯，R 复位"
-        @keydown="handleKey"
-      >
-        <span v-show="ready" ref="label" class="pin" :class="routeMode">
-          <I name="MapPin" :size="15" />
-          {{ floor }}F · {{ place }}（{{ zoneTag(currentKind) }}）
-        </span>
-        <span v-if="!ready" class="loading" role="status">正在载入楼层模型…</span>
-      </div>
-
-      <!-- 2D SVG 平面图降级/切换视图 -->
-      <FloorPlan2D
-        v-if="mapMode || fallback"
-        :floor="previewFloor"
-        :target-floor="floor"
-        :rooms="rooms[previewFloor - 1] ?? []"
-        :slot="slot"
-        :mode="routeMode"
-        :fallback-reason="fallback ? fallbackReason : undefined"
-        @pick="(n) => select(previewFloor, n)"
-      />
-
-      <!-- 右上角 3D 工具栏 -->
-      <div v-if="!mapMode && !fallback" class="tools" role="toolbar" aria-label="三维视角控制">
-        <button type="button" aria-label="左旋视角" @click="scene?.rotate(-1)">
-          <I name="ChevronLeft" :size="18" />
-        </button>
-        <button type="button" aria-label="右旋视角" @click="scene?.rotate(1)">
-          <I name="Rotate3d" :size="17" />
-        </button>
-        <button type="button" aria-label="放大视图" @click="scene?.zoom(1.2)">
-          <I name="Plus" :size="18" />
-        </button>
-        <button type="button" aria-label="缩小视图" @click="scene?.zoom(0.82)">
-          <I name="Minus" :size="18" />
-        </button>
-        <button
-          type="button"
-          aria-label="复位视角并回到目标楼层"
-          @click="
-            previewFloor = floor;
-            scene?.reset()
-          "
-        >
-          <I name="LocateFixed" :size="17" />
-        </button>
-      </div>
-
-      <!-- 分段路线文字卡片 -->
-      <RoutePanel
-        :floor="floor"
-        :place="place"
-        :mode="routeMode"
-        :active-floor="previewFloor"
-        :segments="segments"
-        :fallback="fallback"
-        :map-mode="mapMode"
-        :mismatch-notice="mismatchNotice"
-        @change-mode="setMode"
-        @focus-floor="focusFloor"
-      />
-    </section>
   </div>
 </template>
 
-<style scoped>
-.guide-invalid {
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-  padding: clamp(20px, 4vw, 36px);
-  color: var(--night-copy-red, #7c2d12);
-  background: var(--night-well, #fff8f1);
-  border-color: var(--night-edge-amber, #fed7aa);
-}
-.guide-invalid svg {
-  flex-shrink: 0;
-  color: var(--night-copy-red, #c2410c);
-  margin-top: 2px;
-}
-.guide-invalid h2 {
-  margin: 0 0 8px;
-  color: var(--night-copy-red, #7c2d12);
-}
-.guide-invalid p {
-  margin: 4px 0;
-  line-height: 1.65;
-  color: var(--night-copy, #4b5563);
-}
-.guide-invalid .invalid-sub {
-  font-size: 13px;
-  color: var(--night-subtle, #6b7280);
-}
-.invalid-actions {
-  margin-top: 12px;
-}
-
-.guide-v3 {
-  display: grid;
-  grid-template-columns: clamp(248px, 23%, 312px) minmax(0, 1fr);
-  overflow: hidden;
-  min-height: clamp(620px, calc(100svh - 170px), 860px);
-}
-.dest-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-.dest-header h2 {
-  margin: 0;
-  font-size: 17px;
-}
-.dest-header small {
-  font-size: 12px;
-  color: var(--mid);
-}
-.floor-group {
-  display: grid;
-  gap: 8px;
-}
-.floor {
-  justify-content: flex-start;
-  width: 100%;
-  min-height: 34px;
-}
-.floor.previewing {
-  color: var(--night-copy-blue, #1d4ed8);
-}
-.target-dot {
-  margin-left: auto;
-  font-style: normal;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--night-tint-mint, #dcfce7);
-  color: var(--night-copy-mint, #166534);
-}
-.room-list button {
-  min-height: 34px;
-}
-.mapstage {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-end;
-  min-width: 0;
-  min-height: 600px;
-}
-.top-controls {
-  position: absolute;
-  top: 14px;
-  left: 16px;
-  right: 68px;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.top-controls .switchbar {
-  position: static;
-  margin: 0;
-  box-shadow: 0 3px 12px #102a4312;
-  background: var(--night-surface, #fffffffa);
-  border: 1px solid var(--night-edge, #d7e6e5);
-  border-radius: 10px;
-  padding: 3px;
-}
-.quick-flags {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.flag-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 34px;
-  padding: 0 11px;
-  border-radius: 9px;
-  border: 1px solid var(--night-edge, #d7e6e5);
-  background: var(--night-surface, #fffffffa);
-  color: var(--night-copy, #35525e);
-  font-size: 12.5px;
-  font-weight: 560;
-  box-shadow: 0 3px 12px #102a4310;
-  white-space: nowrap;
-}
-.flag-btn:hover {
-  border-color: var(--night-edge, #93cec4);
-  color: var(--teal);
-}
-.flag-btn.on {
-  background: #1d4ed8;
-  color: #ffffff;
-  border-color: #1d4ed8;
-}
-.scene {
-  position: absolute;
-  inset: 0 0 182px;
-  overflow: hidden;
-  cursor: grab;
-  outline-offset: -3px !important;
-}
-.pin.accessible {
-  background: #1d4ed8;
-}
-.pin.accessible::after {
-  border-top-color: #1d4ed8;
-}
-.tools {
-  top: 14px;
-  right: 16px;
-  z-index: 4;
-}
-.tools button {
-  width: 40px;
-  height: 40px;
-}
-.motion-reduced * {
-  transition-duration: 0.01s !important;
-}
-
-@media (max-width: 960px) {
-  .guide-v3 {
-    grid-template-columns: 220px minmax(0, 1fr);
-  }
-  .scene {
-    inset: 0 0 245px;
-  }
-}
-@media (max-width: 768px) {
-  .guide-v3 {
-    display: flex;
-    flex-direction: column;
-    min-height: auto;
-  }
-  .dest-header {
-    display: none;
-  }
-  .destinations {
-    gap: 8px;
-    padding: 12px;
-  }
-  .floor-group {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .floor {
-    width: auto;
-    min-width: 36px;
-  }
-  .target-dot {
-    display: none;
-  }
-  .mapstage {
-    min-height: 540px;
-    justify-content: flex-end;
-  }
-  .scene {
-    position: relative;
-    inset: auto;
-    height: 330px;
-    width: 100%;
-  }
-  .top-controls {
-    position: static;
-    padding: 10px 12px 0;
-  }
-  .tools {
-    top: 64px;
-    right: 10px;
-  }
-  .tools button {
-    width: 38px;
-    height: 38px;
-  }
-}
-@media (pointer: coarse) {
-  .room-list button,
-  .flag-btn,
-  .tools button {
-    min-height: 44px;
-  }
-  .tools button {
-    width: 44px;
-  }
-}
-</style>
+<style scoped src="./wayfinding/guide.css"></style>

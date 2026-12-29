@@ -1,214 +1,132 @@
-import type { Doctor } from '../../types'
+import type { Doctor, ServiceItem } from '../../types'
 
 export type RouteMode = 'standard' | 'accessible'
-
-export type ZoneKind = 'service' | 'lobby' | 'pharmacy' | 'check' | 'lab' | 'treat' | 'clinic'
-
-export interface FloorMeta {
+export interface MapView {
   floor: number
-  label: string
-  subtitle: string
-  accent: string
-  tint: string
+  targetFloor: number
+  slot: number
+  mode: RouteMode
 }
-
 export interface RouteSegment {
-  id: string
   floor: number
   title: string
   detail: string
-  badge: string
-  kind: 'entrance' | 'vertical' | 'corridor' | 'destination'
 }
 
-export interface ResolvedTarget {
-  valid: boolean
-  floor: number
-  slot: number
-  place: string
-  reason?: string
-}
-
-export const FLOOR_META: readonly FloorMeta[] = [
-  { floor: 1, label: '1F', subtitle: '门诊服务', accent: '#007d71', tint: '#e4f6f2' },
-  { floor: 2, label: '2F', subtitle: '医技中心', accent: '#2563a8', tint: '#e8f1fb' },
-  { floor: 3, label: '3F', subtitle: '内科诊室', accent: '#0f766e', tint: '#e5f5f3' },
-  { floor: 4, label: '4F', subtitle: '专科诊室', accent: '#4a55a2', tint: '#eceefa' },
+export const floors = [
+  { name: '门诊服务', rooms: ['挂号收费', '候诊大厅', '门诊药房'], icons: ['WalletCards', 'UsersRound', 'Pill'] },
+  { name: '医技中心', rooms: ['检查区', '检验区', '处置区'], icons: ['ScanHeart', 'FlaskConical', 'Syringe'] },
+  {
+    name: '内科诊室',
+    rooms: ['呼吸内科', '消化内科', '心血管内科'],
+    icons: ['Stethoscope', 'Stethoscope', 'HeartPulse'],
+  },
+  { name: '专科诊室', rooms: ['普外科', '儿科', '眼科'], icons: ['Stethoscope', 'Stethoscope', 'Stethoscope'] },
 ]
+export const places = floors.flatMap((f, i) =>
+  f.rooms.map((name, slot) => ({ floor: i + 1, slot, name, icon: f.icons[slot]! })),
+)
+export type Place = (typeof places)[number]
+export const lobby = places[1]!
 
-export function floorMeta(floor: number): FloorMeta {
-  return FLOOR_META[floor - 1] ?? FLOOR_META[0]!
+// Only fixed rooms in the teaching building have coordinates. In particular a
+// doctor or service can move without the floor plan having been redrawn.
+function matchesFloor(doctor: Doctor, place: Place) {
+  return doctor.room.startsWith(`${place.floor}F · `) && doctor.department === place.name
 }
 
-/** 根据地点名称返回语义分类，用于三维设施建模、铭牌配色与二维图例 */
-export function zoneKind(place: string, floor: number, slot: number): ZoneKind {
-  if (place.includes('药房')) return 'pharmacy'
-  if (place.includes('挂号') || place.includes('收费')) return 'service'
-  if (place.includes('候诊') || place.includes('大厅')) return 'lobby'
-  if (place.includes('检查')) return 'check'
-  if (place.includes('检验')) return 'lab'
-  if (place.includes('处置')) return 'treat'
-  if (floor === 1 && slot === 0) return 'service'
-  if (floor === 1 && slot === 2) return 'pharmacy'
-  return 'clinic'
-}
-
-export function zoneTag(kind: ZoneKind): string {
-  switch (kind) {
-    case 'pharmacy':
-      return '取药窗口'
-    case 'service':
-      return '收费服务'
-    case 'lobby':
-      return '导诊候诊'
-    case 'check':
-      return '影像检查'
-    case 'lab':
-      return '检验采血'
-    case 'treat':
-      return '护理处置'
-    default:
-      return '门诊诊室'
+export function resolveLocation(to: string, clinic: string, doctors: Doctor[], services: ServiceItem[]) {
+  if (!clinic && !to) return { place: lobby, label: '', locations: [] }
+  const doctor = /^[1-9]\d*$/.test(clinic) ? doctors.find((d) => d.id === Number(clinic)) : undefined
+  const name = clinic ? (doctor?.department ?? '') : to
+  const isDesk = !clinic && (name === '1F · 门诊药房' || services.some((s) => s.destination === name))
+  const matches = doctor ? [doctor] : doctors.filter((d) => d.department === name)
+  const place = places.find((p) =>
+    isDesk ? name === `${p.floor}F · ${p.name}` : name === p.name && matches.every((d) => matchesFloor(d, p)),
+  )
+  return {
+    place,
+    label: isDesk ? '办理地点' : matches.length ? name : '',
+    locations: isDesk ? [name] : matches.map((d) => `${d.name} · ${d.room}`),
   }
 }
 
-export function zoneAccent(kind: ZoneKind): string {
-  switch (kind) {
-    case 'pharmacy':
-      return '#0f8a61'
-    case 'service':
-      return '#0e7490'
-    case 'lobby':
-      return '#475569'
-    case 'check':
-      return '#2563eb'
-    case 'lab':
-      return '#0891b2'
-    case 'treat':
-      return '#c2410c'
-    default:
-      return '#007d71'
-  }
+export function searchPlaces(query: string, doctors: Doctor[], services: ServiceItem[]) {
+  const tidy = (s: string) => s.normalize('NFKC').replace(/[\s·]/g, '').toLowerCase()
+  const includes = (s: string) => tidy(s).includes(term)
+  const term = tidy(query)
+  if (!term) return []
+  return places.flatMap((place) => {
+    const floor = floors[place.floor - 1]!
+    const address = `${place.floor}F · ${place.name}`
+    const people = doctors
+      .filter((d) => matchesFloor(d, place) && (includes(d.name) || includes(d.room)))
+      .map((d) => `${d.name} ${d.room.split(' · ')[1] ?? d.room}`)
+    const items = services.filter((s) => s.destination === address && includes(s.name)).map((s) => s.name)
+    const detail = people.concat(items).join('、')
+    return detail || includes(address) || includes(floor.name) ? [{ place, detail }] : []
+  })
 }
 
-/**
- * 严格校验传入 start 是否落在 rooms 矩阵内。
- * 地址未收录或越界时返回 valid: false，绝不静默导向 1F 默认位置。
- */
-export function resolveTarget(rooms: string[][], start: number): ResolvedTarget {
-  if (!Number.isInteger(start) || start < 0 || rooms.length === 0) {
-    return { valid: false, floor: 1, slot: 0, place: '', reason: '当前地点未收录在楼层图中，请向一楼导诊台核对。' }
-  }
-  const floor = Math.floor(start / 3) + 1
-  const slot = start % 3
-  const row = rooms[floor - 1]
-  const place = row?.[slot]?.trim() ?? ''
-  if (!row || !place) {
-    return {
-      valid: false,
-      floor: 1,
-      slot: 0,
-      place: '',
-      reason: '该楼层或诊区编号超出当前导览图范围，请按凭证文字地址前往。',
-    }
-  }
-  return { valid: true, floor, slot, place }
+// Shared plan coordinates for both renderers. +x is east, +z is south.
+// Units are illustrative, not surveyed distances or travel times.
+export type Point = readonly [x: number, z: number]
+export const bays = [-5, 0, 5]
+export const entrance: Point = [0, 5.58]
+export const ramp: Point = [-1.04, 5.58]
+export const lift: Point = [-1.04, 3.12]
+export const stairs: Point = [5.65, 1.24]
+export const aisle = 0.22
+export const door = -1.02
+export function routePoints(view: MapView): Point[] {
+  const { floor, targetFloor, slot, mode } = view
+  const viaLift = mode === 'accessible'
+  const bay = bays[slot]
+  if (bay === undefined || !floors[targetFloor - 1] || (floor !== 1 && floor !== targetFloor)) return []
+  const start = floor === 1 ? (viaLift ? ramp : entrance) : viaLift ? lift : stairs
+  if (floor === 1 && targetFloor > 1 && viaLift) return [start, lift]
+  const end: Point = floor === targetFloor ? [bay, door] : stairs
+  if (end[0] === start[0]) return [start, end]
+  return [start, [start[0], aisle], [end[0], aisle], end]
 }
 
-/**
- * 生成从 1F 正门/无障碍坡道出发的分段路径步骤。
- * - accessible: 1F 无障碍坡道 -> 中央直梯厅(x=0) -> 目标楼层 -> 左右/直行
- * - standard: 1F 正门 -> 东侧扶梯/楼梯(x=4.65) -> 目标楼层 -> 主通道前往
- */
-export function buildRouteSegments(
-  floor: number,
-  slot: number,
-  place: string,
-  mode: RouteMode,
-  doctors: Doctor[],
-): RouteSegment[] {
-  const segments: RouteSegment[] = []
+export function buildRouteSegments(place: Place, mode: RouteMode): RouteSegment[] {
+  const { floor, slot, name } = place
   const accessible = mode === 'accessible'
-
+  const from = accessible ? '南侧无障碍坡道' : '南侧正门'
+  const entry = { floor: 1, title: `1F · ${from}`, detail: '' }
   if (floor === 1) {
-    segments.push({
-      id: 's-entry',
-      floor: 1,
-      kind: 'entrance',
-      badge: accessible ? '无障碍入口' : '1F 入口',
-      title: accessible ? '经一楼南侧无障碍坡道进入大厅' : '从一楼南侧正门进入大厅',
-      detail: accessible
-        ? '轮椅、推车及行动不便患者可沿左侧缓坡平稳进入，坡道出口直连导诊大厅。'
-        : '进门前方为候诊大厅与导诊台，可先核对就诊凭证与诊区提示。',
-    })
-    const dir =
-      slot === 0
-        ? '面向大厅向左直行，前往左侧挂号收费窗口区域'
-        : slot === 1
-          ? '沿中央主通道向前直行进入候诊大厅'
-          : '面向大厅向右直行，前往右侧门诊药房取药窗口'
-    segments.push({
-      id: 's-dest',
-      floor: 1,
-      kind: 'destination',
-      badge: '1F 到达',
-      title: `到达 1F · ${place}`,
-      detail: `${dir}。${slot === 2 ? '请核对处方已缴费与叫号提示后取药。' : ''}`,
-    })
-    return segments
+    entry.detail = accessible ? '沿坡道进入门诊大厅，直行至主通道。' : '进入门诊大厅，沿中央通道直行。'
+    return [
+      entry,
+      {
+        floor,
+        title: ['左转至挂号收费窗口', accessible ? '稍向右进入候诊大厅' : '正前方即是候诊大厅', '右转至门诊药房'][
+          slot
+        ]!,
+        detail: [
+          '按窗口提示办理挂号或缴费。',
+          '请留意叫号屏或到导诊台咨询。',
+          '核对缴费状态，凭取药信息等候叫号。',
+        ][slot]!,
+      },
+    ]
   }
-
-  segments.push({
-    id: 's-entry',
-    floor: 1,
-    kind: 'entrance',
-    badge: '第 1 段 · 1F',
-    title: accessible ? '经一楼无障碍坡道至中央直梯厅' : '从一楼正门右转前往东侧扶梯',
-    detail: accessible
-      ? '进入大厅后沿中央导视带直行约 10 米即达无障碍直梯（含低位按钮与盲文提示）。'
-      : '进入大厅后沿东侧通道直行，经过药房前廊至东侧自动扶梯/步梯口。',
-  })
-
-  segments.push({
-    id: 's-vert',
-    floor,
-    kind: 'vertical',
-    badge: accessible ? `直梯 → ${floor}F` : `扶梯 → ${floor}F`,
-    title: accessible ? `乘坐中央无障碍直梯上至 ${floor}F` : `沿东侧扶梯 / 楼梯上至 ${floor}F`,
-    detail: accessible
-      ? `直达 ${floor}F 中央电梯厅（${floorMeta(floor).subtitle}），全程无台阶。`
-      : `到达 ${floor}F 东侧梯厅后面向西侧主走廊（${floorMeta(floor).subtitle}）。`,
-  })
-
-  const corridorDir = accessible
-    ? ['出电梯厅后左转沿主走廊西行至左侧诊区', '出电梯厅后向前直行进入中央诊区', '出电梯厅后右转沿主走廊东行至右侧诊区'][slot] ??
-      '沿主走廊前往目标区域'
-    : ['出扶梯口后沿主走廊向左（西）直行穿过中央大厅至最西侧区域', '出扶梯口后沿主走廊向左（西）直行至中央区域', '出扶梯口后左转紧邻右侧区域即可到达'][slot] ??
-      '沿主走廊前往目标区域'
-
-  segments.push({
-    id: 's-corridor',
-    floor,
-    kind: 'corridor',
-    badge: `第 3 段 · ${floor}F`,
-    title: `${floor}F 公共走廊通行`,
-    detail: `${corridorDir}。走廊设无障碍扶手与候诊座席。`,
-  })
-
-  const docSummary = doctors.length
-    ? doctors.map((d) => `${d.room.replace(/^[1-9]F · /, '')} ${d.name}（${d.title}）`).join('，')
-    : floor === 2
-      ? '请先核对项目已缴费，凭就诊凭证在对应窗口等候叫号。'
-      : '请按诊区叫号屏提示依次就诊。'
-
-  segments.push({
-    id: 's-dest',
-    floor,
-    kind: 'destination',
-    badge: `${floor}F 到达`,
-    title: `到达 ${floor}F · ${place}`,
-    detail: docSummary,
-  })
-
-  return segments
+  entry.detail = accessible ? '沿坡道进入大厅，前往中央直梯。' : '到主通道右转，前往东侧扶梯。'
+  const directions = accessible
+    ? ['左转，前往走廊西侧。', '稍向右，前往走廊中部。', '右转，前往走廊东侧。']
+    : ['沿走廊向西直行，经过中间诊区。', '沿走廊向西，前往走廊中部。', '出扶梯后，前往邻近的东侧诊区。']
+  return [
+    entry,
+    {
+      floor,
+      title: `乘${accessible ? '无障碍直梯' : '东侧扶梯'}至 ${floor}F`,
+      detail: directions[slot]!,
+    },
+    {
+      floor,
+      title: `到达${name}`,
+      detail: floor === 2 ? '请核对缴费状态和项目办理地点。' : '请以就诊凭证和现场叫号为准。',
+    },
+  ]
 }

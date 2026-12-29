@@ -1,461 +1,100 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { RouteMode } from './wayfindingData'
-import { floorMeta, zoneAccent, zoneKind, zoneTag } from './wayfindingData'
+import { bays, routePoints, type MapView, type Place } from './wayfindingData'
 
-const props = defineProps<{
-  floor: number
-  targetFloor: number
-  rooms: string[]
-  slot: number
-  mode: RouteMode
-  fallbackReason?: string
-}>()
-
-const emit = defineEmits<{
-  pick: [slot: number]
-}>()
-
-const meta = computed(() => floorMeta(props.floor))
-const isTargetFloor = computed(() => props.floor === props.targetFloor)
-
-// Room centers inside viewBox 0 0 600 320
-const ROOM_BOXES = [
-  { x: 24, y: 34, w: 170, h: 108, cx: 109, cy: 88, doorX: 109, doorY: 142 },
-  { x: 215, y: 34, w: 170, h: 108, cx: 300, cy: 88, doorX: 300, doorY: 142 },
-  { x: 406, y: 34, w: 170, h: 108, cx: 491, cy: 88, doorX: 491, doorY: 142 },
-] as const
-
-const routePath = computed(() => {
-  const door = ROOM_BOXES[props.slot] ?? ROOM_BOXES[1]
-  const corridorY = 186
-  const accessible = props.mode === 'accessible'
-
-  if (props.floor === 1) {
-    if (isTargetFloor.value) {
-      if (accessible) {
-        return `M 235 282 L 235 264 L 300 264 L 300 ${corridorY} L ${door.doorX} ${corridorY} L ${door.doorX} ${door.doorY + 4}`
-      }
-      return `M 312 282 L 312 204 L ${door.doorX} 204 L ${door.doorX} ${door.doorY + 4}`
-    }
-    if (accessible) {
-      return `M 235 282 L 235 272 L 266 272`
-    }
-    return `M 312 282 L 312 204 L 534 204 L 534 214`
-  }
-
-  // Upper floor (2F-4F): exit from top edge of vertical core so route never crosses box labels
-  if (!isTargetFloor.value) return ''
-  if (accessible) {
-    return `M 300 214 L 300 ${corridorY} L ${door.doorX} ${corridorY} L ${door.doorX} ${door.doorY + 4}`
-  }
-  return `M 534 214 L 534 ${corridorY} L ${door.doorX} ${corridorY} L ${door.doorX} ${door.doorY + 4}`
-})
-
-const startPoint = computed(() => {
-  if (props.floor === 1) {
-    return props.mode === 'accessible'
-      ? { x: 235, y: 282, label: '无障碍坡道' }
-      : { x: 312, y: 282, label: '正门入口' }
-  }
-  if (!isTargetFloor.value) return null
-  return props.mode === 'accessible'
-    ? { x: 300, y: 214, label: '直梯出口' }
-    : { x: 534, y: 214, label: '扶梯出口' }
-})
-
-const endPoint = computed(() => {
-  if (isTargetFloor.value) {
-    const door = ROOM_BOXES[props.slot] ?? ROOM_BOXES[1]
-    return { x: door.doorX, y: door.doorY + 4 }
-  }
-  if (props.floor === 1 && props.targetFloor > 1) {
-    return props.mode === 'accessible' ? { x: 266, y: 272 } : { x: 534, y: 214 }
-  }
-  return null
-})
+const props = defineProps<{ view: MapView; rooms: Place[] }>()
+defineEmits<{ pick: [room: Place] }>()
+const points = computed(() => routePoints(props.view))
+// Uniform 18 × 12 viewBox; HTML controls stay legible when the drawing scales down.
+const path = computed(() => points.value.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(' '))
+const start = computed(() => points.value[0])
+const end = computed(() => points.value.at(-1))
 </script>
 
 <template>
-  <div class="plan2d">
-    <p v-if="fallbackReason" class="fallback-banner" role="status">
-      {{ fallbackReason }}
-    </p>
-    <div class="plan-head">
-      <strong>{{ meta.label }} · {{ meta.subtitle }}平面图</strong>
-      <span class="mode-pill" :class="mode">
-        {{ mode === 'accessible' ? '电梯无障碍路线' : '常规扶梯路线' }}
-      </span>
-    </div>
-
-    <div class="svg-wrap" role="region" :aria-label="`${meta.label} 二维楼层平面图`">
-      <svg
-        viewBox="0 0 600 320"
-        class="plan-svg"
-        role="group"
-        :aria-label="`${meta.label} 功能区与步行路径`"
-      >
-        <defs>
-          <marker
-            id="wf-arrow-std"
-            viewBox="0 0 10 10"
-            refX="7"
-            refY="5"
-            markerWidth="6"
-            markerHeight="6"
-            orient="auto-start-reverse"
-          >
-            <path d="M 0 1 L 9 5 L 0 9 z" fill="#007d71" />
-          </marker>
-          <marker
-            id="wf-arrow-acc"
-            viewBox="0 0 10 10"
-            refX="7"
-            refY="5"
-            markerWidth="6"
-            markerHeight="6"
-            orient="auto-start-reverse"
-          >
-            <path d="M 0 1 L 9 5 L 0 9 z" fill="#1d4ed8" />
-          </marker>
-        </defs>
-
-        <!-- Building shell -->
-        <rect x="10" y="18" width="580" height="280" rx="14" fill="#f8fbfb" stroke="#93b7b5" stroke-width="3" />
-
-        <!-- Public corridor -->
-        <rect x="24" y="152" width="552" height="48" rx="8" fill="#e1f0ef" />
-        <text x="300" y="168" text-anchor="middle" class="corridor-text">
-          {{ meta.label }} 公共主走廊（设无障碍扶手）
-        </text>
-
-        <!-- Seating areas -->
-        <rect x="28" y="216" width="166" height="58" rx="8" fill="#edf4f7" stroke="#c8dbe2" />
-        <text x="111" y="249" text-anchor="middle" class="muted-label">候诊座席区（西）</text>
-
-        <rect x="382" y="216" width="102" height="58" rx="8" fill="#edf4f7" stroke="#c8dbe2" />
-        <text x="433" y="249" text-anchor="middle" class="muted-label">候诊座席</text>
-
-        <!-- Central accessible elevator core -->
-        <rect
-          x="252"
-          y="214"
-          width="96"
-          height="58"
-          rx="8"
-          :fill="mode === 'accessible' ? '#dbeafe' : '#eef4f8'"
-          :stroke="mode === 'accessible' ? '#1d4ed8' : '#94a3b8'"
-          :stroke-width="mode === 'accessible' ? 2.5 : 1.5"
-        />
-        <text x="300" y="239" text-anchor="middle" class="core-title">中央直梯</text>
-        <text x="300" y="257" text-anchor="middle" class="core-sub">无障碍电梯</text>
-
-        <!-- East escalator / stair core -->
-        <rect
-          x="496"
-          y="214"
-          width="76"
-          height="58"
-          rx="8"
-          :fill="mode === 'standard' ? '#d1fae5' : '#f1f5f9'"
-          :stroke="mode === 'standard' ? '#007d71' : '#94a3b8'"
-          :stroke-width="mode === 'standard' ? 2.5 : 1.5"
-        />
-        <text x="534" y="239" text-anchor="middle" class="core-title">扶梯</text>
-        <text x="534" y="257" text-anchor="middle" class="core-sub">东侧楼梯</text>
-
-        <!-- Entrance markers on 1F -->
-        <template v-if="floor === 1">
-          <rect
-            x="196"
-            y="282"
-            width="78"
-            height="26"
-            rx="6"
-            :fill="mode === 'accessible' ? '#1d4ed8' : '#e2e8f0'"
-          />
-          <text
-            x="235"
-            y="299"
-            text-anchor="middle"
-            class="entry-label"
-            :fill="mode === 'accessible' ? '#ffffff' : '#334155'"
-          >
-            无障碍坡道
-          </text>
-          <rect
-            x="278"
-            y="282"
-            width="68"
-            height="26"
-            rx="6"
-            :fill="mode === 'standard' ? '#007d71' : '#e2e8f0'"
-          />
-          <text
-            x="312"
-            y="299"
-            text-anchor="middle"
-            class="entry-label"
-            :fill="mode === 'standard' ? '#ffffff' : '#334155'"
-          >
-            一楼正门
-          </text>
-        </template>
-
-        <!-- Interactive 3 room zones -->
-        <g v-for="(box, i) in ROOM_BOXES" :key="rooms[i] ?? i">
-          <g
-            role="button"
-            tabindex="0"
-            class="room-node"
-            :class="{ selected: isTargetFloor && i === slot }"
-            :aria-label="`${floor}F ${rooms[i] ?? ''}，${zoneTag(zoneKind(rooms[i] ?? '', floor, i))}`"
-            :aria-pressed="isTargetFloor && i === slot"
-            @click="emit('pick', i)"
-            @keydown.enter.prevent="emit('pick', i)"
-            @keydown.space.prevent="emit('pick', i)"
-          >
-            <rect
-              :x="box.x"
-              :y="box.y"
-              :width="box.w"
-              :height="box.h"
-              rx="10"
-              :fill="isTargetFloor && i === slot ? '#007d71' : '#ffffff'"
-              :stroke="isTargetFloor && i === slot ? '#005a51' : zoneAccent(zoneKind(rooms[i] ?? '', floor, i))"
-              :stroke-width="isTargetFloor && i === slot ? 3 : 2"
-            />
-            <rect
-              :x="box.x + 12"
-              :y="box.y + 12"
-              width="66"
-              height="20"
-              rx="5"
-              :fill="isTargetFloor && i === slot ? '#ffffff2e' : '#edf6f5'"
-            />
-            <text
-              :x="box.x + 45"
-              :y="box.y + 26"
-              text-anchor="middle"
-              class="room-tag"
-              :fill="isTargetFloor && i === slot ? '#ffffff' : zoneAccent(zoneKind(rooms[i] ?? '', floor, i))"
-            >
-              {{ zoneTag(zoneKind(rooms[i] ?? '', floor, i)) }}
-            </text>
-            <text
-              :x="box.cx"
-              :y="box.y + 66"
-              text-anchor="middle"
-              class="room-name"
-              :fill="isTargetFloor && i === slot ? '#ffffff' : '#16353a'"
-            >
-              {{ rooms[i] ?? '' }}
-            </text>
-            <text
-              :x="box.cx"
-              :y="box.y + 88"
-              text-anchor="middle"
-              class="room-sub"
-              :fill="isTargetFloor && i === slot ? '#dcfaf4' : '#5e7283'"
-            >
-              {{ isTargetFloor && i === slot ? '当前目标区域' : '点击切换定位' }}
-            </text>
-            <!-- Door notch -->
-            <rect
-              :x="box.doorX - 18"
-              :y="box.doorY - 3"
-              width="36"
-              height="6"
-              rx="3"
-              :fill="isTargetFloor && i === slot ? '#fef08a' : '#8ab8b4'"
-            />
+  <div class="floor-sheet" role="group" :aria-label="`${view.floor}F 楼层平面图`">
+    <div class="floor-plan">
+      <svg class="plan-svg" viewBox="-9 -5.5 18 12" aria-hidden="true">
+        <rect x="-7.8" y="-4.74" width="15.6" height="9.48" rx=".24" fill="var(--surface)" stroke="var(--plan-edge)" stroke-width=".11"/>
+        <g v-for="(x, i) in bays" :key="x" :transform="`translate(${x} 0)`">
+          <rect x="-2.39" y="-4.52" width="4.78" height="3.91" rx=".16"
+            :fill="view.floor === view.targetFloor && i === view.slot ? 'var(--wash)' : 'var(--well)'"/>
+          <path d="M-.79,-.6 H-2.45 V-4.57 H2.45 V-.6 H.79" stroke="var(--plan-edge)" stroke-width=".085" fill="none"/>
+        </g>
+        <g v-for="x in [-5.47, 2.52]" :key="x" :transform="`translate(${x} 2)`" fill="var(--plan-seat)">
+          <g v-for="row in [0,1]" :key="row" :transform="`translate(0 ${row * 1.13})`">
+            <rect v-for="i in 4" :key="i" :x="(i - 2.5)*.68-.29" width=".58" height=".59" rx=".09"/>
           </g>
         </g>
-
-        <!-- Segmented route polyline -->
-        <path
-          v-if="routePath"
-          :d="routePath"
-          fill="none"
-          :stroke="mode === 'accessible' ? '#1d4ed8' : '#007d71'"
-          stroke-width="5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-dasharray="10 6"
-          :marker-end="mode === 'accessible' ? 'url(#wf-arrow-acc)' : 'url(#wf-arrow-std)'"
-        />
-
-        <!-- Start marker -->
-        <circle
-          v-if="startPoint"
-          :cx="startPoint.x"
-          :cy="startPoint.y"
-          r="7"
-          fill="#ffffff"
-          :stroke="mode === 'accessible' ? '#1d4ed8' : '#007d71'"
-          stroke-width="3.5"
-        />
-
-        <!-- Destination / transfer pulse dot -->
-        <circle
-          v-if="endPoint"
-          :cx="endPoint.x"
-          :cy="endPoint.y"
-          r="6.5"
-          :fill="isTargetFloor ? '#f59e0b' : mode === 'accessible' ? '#1d4ed8' : '#007d71'"
-          stroke="#ffffff"
-          stroke-width="2"
-        />
+        <g stroke="var(--plan-edge)" stroke-width=".07" fill="var(--well)">
+          <rect x="-3.61" y="2.12" width="2.15" height="1.96" rx=".12"/>
+          <rect x="4.48" y="1.61" width="2.37" height="2.45" rx=".12"/>
+          <path v-for="n in 7" :key="n" :d="`M4.6 ${1.62+n*.3} h2.12`"/>
+        </g>
+        <template v-if="view.floor === 1">
+          <rect x="-1.51" y="4.55" width="2.96" height="1.27" fill="var(--surface)"/>
+          <path d="M-1.56 4.5v1.4h3v-1.4M-.6 4.8v1M-.6 5.11h2M-.6 5.5h2" stroke="var(--plan-edge)" stroke-width=".07" fill="none"/>
+        </template>
+        <g v-if="start && end">
+          <path :d="path" fill="none" stroke="var(--plan-blue)" stroke-width=".15" stroke-linejoin="round"/>
+          <path :d="path" fill="none" stroke="white" stroke-width=".04" stroke-dasharray=".16 .16"/>
+          <circle :cx="start[0]" :cy="start[1]" r=".23" stroke="white" stroke-width=".075" fill="#008b78"/>
+          <circle :cx="end[0]" :cy="end[1]" r=".38" fill="var(--plan-blue)" opacity=".16"/>
+          <circle :cx="end[0]" :cy="end[1]" r=".23" stroke="white" stroke-width=".07" fill="var(--plan-blue)"/>
+        </g>
       </svg>
-    </div>
-
-    <div class="legend" aria-hidden="true">
-      <span><i class="dot std"></i>常规扶梯路线</span>
-      <span><i class="dot acc"></i>电梯无障碍路线</span>
-      <span><i class="dot dest"></i>目标门口</span>
-      <span v-if="floor !== targetFloor" class="hint-chip">当前预览 {{ floor }}F，目标在 {{ targetFloor }}F</span>
+      <button v-for="room in rooms" :key="room.name" type="button" class="plan-room"
+        :style="{ left: `${50 + bays[room.slot]! / 18 * 100}%` }"
+        :aria-pressed="view.floor === view.targetFloor && room.slot === view.slot" @click="$emit('pick', room)">
+        <I :name="room.icon" :size="20" />{{ room.name }}
+      </button>
+      <span class="plan-lift">直梯</span><span class="plan-stairs">扶梯</span>
+      <span v-if="view.floor === 1" class="plan-entry">{{ view.mode === 'accessible' ? '无障碍坡道' : '南侧正门' }}</span>
     </div>
   </div>
 </template>
 
 <style scoped>
-.plan2d {
+.floor-sheet {
+  position: absolute;
+  inset: 0;
   display: grid;
-  gap: 12px;
-  width: 100%;
-  padding: 64px 20px 12px;
-  align-content: start;
+  place-items: center;
+  container-type: size;
+  --plan-edge: var(--night-edge-blue, #a6bfd7);
+  --plan-blue: var(--night-copy-blue, #2563eb);
+  --plan-seat: var(--night-edge-blue, #c6d9ee);
 }
-.fallback-banner {
-  margin: 0;
-  padding: 9px 12px;
-  border-radius: 9px;
-  background: #fff7e6;
-  color: #8a4b00;
-  border: 1px solid #f5d393;
-  font-size: 13px;
-  line-height: 1.5;
+.floor-plan { position: relative; width: min(100cqw, 139cqh); aspect-ratio: 3/2; }
+.plan-svg { width: 100%; height: 100%; display: block; }
+.plan-room, .floor-plan span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  line-height: 1.3;
+  white-space: nowrap;
 }
-.plan-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.plan-head strong {
-  font-size: 16px;
-  color: #16353a;
-}
-.mode-pill {
-  font-size: 12px;
+.plan-room {
+  top: 23%;
   font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: #e1f6f1;
-  color: #006659;
-}
-.mode-pill.accessible {
-  background: #dbeafe;
-  color: #1e40af;
-}
-.svg-wrap {
-  width: 100%;
-  overflow-x: auto;
-  border-radius: 12px;
-  background: #ffffff;
-  border: 1px solid #d7e6e5;
-  padding: 8px;
-}
-.plan-svg {
-  display: block;
-  width: 100%;
-  min-width: 300px;
-  height: auto;
-}
-.corridor-text {
-  font-size: 12.5px;
-  fill: #355f63;
-  font-weight: 560;
-}
-.muted-label {
-  font-size: 12px;
-  fill: #58717a;
-}
-.core-title {
-  font-size: 13px;
-  font-weight: 650;
-  fill: #173647;
-}
-.core-sub {
-  font-size: 10.5px;
-  fill: #4e6975;
-}
-.entry-label {
-  font-size: 11px;
-  font-weight: 600;
-}
-.room-node {
-  cursor: pointer;
-  outline: none;
-}
-.room-node:focus-visible rect:first-of-type {
-  stroke: #f59e0b;
-  stroke-width: 4;
-}
-.room-tag {
-  font-size: 11px;
-  font-weight: 600;
-}
-.room-name {
-  font-size: 16px;
-  font-weight: 680;
-}
-.room-sub {
-  font-size: 11.5px;
-}
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  align-items: center;
-  font-size: 12px;
-  color: #4b6570;
-}
-.legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.dot {
-  display: inline-block;
-  width: 12px;
-  height: 4px;
-  border-radius: 2px;
-}
-.dot.std {
-  background: #007d71;
-}
-.dot.acc {
-  background: #1d4ed8;
-}
-.dot.dest {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #f59e0b;
-}
-.hint-chip {
-  margin-left: auto;
-  padding: 2px 8px;
+  font-size: clamp(13px, 2.4cqw, 19px);
+  flex-direction: column;
+  color: var(--ink);
+  width: 25.5%;
+  height: 25%;
+  min-height: 44px;
   border-radius: 6px;
-  background: #eef4f7;
-  color: #2f5161;
-  font-weight: 560;
 }
-@media (max-width: 640px) {
-  .plan2d {
-    padding: 58px 12px 10px;
-  }
+.plan-room:hover, .plan-room[aria-pressed="true"] { color: white; background: var(--brand); }
+.floor-plan span { font-size: clamp(12px, 2.2cqw, 16px); font-weight: 600; padding: 2px 3px; border-radius: 5px; }
+.plan-lift, .plan-stairs { left: 35.9%; top: 69.5%; background: var(--well); color: var(--text); }
+.plan-lift { top: 71.7%; }
+.plan-stairs { left: 81.4%; }
+.plan-entry { left: 50%; top: 98%; color: var(--good); }
+@container (max-width: 400px) {
+  .plan-room { font-size: 12px; gap: 4px; width: 27%; }
+  :global(html.care-large .care-app .wayfinder .floor-sheet .plan-room) { font-size: clamp(14px, 5.1cqw, 17px); }
+  .plan-room svg { width: 16px; height: 16px; }
+  .plan-entry { top: 100%; }
 }
 </style>

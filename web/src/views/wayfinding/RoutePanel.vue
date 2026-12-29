@@ -1,239 +1,151 @@
 <script setup lang="ts">
-import type { RouteMode, RouteSegment } from './wayfindingData'
+import { computed } from 'vue'
+import { Accessibility } from 'lucide-vue-next'
+import { useHis } from '../../store'
+import { buildRouteSegments, type Place, type RouteMode } from './wayfindingData'
 
-defineProps<{
-  floor: number
-  place: string
-  mode: RouteMode
-  activeFloor: number
-  segments: RouteSegment[]
-  fallback: boolean
-  mapMode: boolean
-  mismatchNotice?: string
-}>()
-
-const emit = defineEmits<{
-  'change-mode': [mode: RouteMode]
-  'focus-floor': [floor: number]
-}>()
+const props = defineProps<{ target: Place; activeFloor: number; mode: RouteMode }>()
+defineEmits<{ toggle: []; preview: [floor: number] }>()
+const h = useHis()
+const steps = computed(() => buildRouteSegments(props.target, props.mode))
+const department = computed(() => h.board.doctors.filter((d) => d.department === props.target.name))
+const prefix = computed(() => `${props.target.floor}F · `)
+const here = computed(() => department.value.filter((d) => d.room.startsWith(prefix.value)))
+const moved = computed(() => department.value.filter((d) => !d.room.startsWith(prefix.value)))
 </script>
 
 <template>
   <section class="route-card" aria-label="路线指引">
-    <div class="route-head">
-      <div class="dest-title">
-        <I name="Navigation" :size="19" />
-        <h2>{{ floor }}F · {{ place }}</h2>
-      </div>
-      <div class="route-modes" role="group" aria-label="选择路线模式">
-        <button
-          type="button"
-          :aria-pressed="mode === 'standard'"
-          :class="{ on: mode === 'standard' }"
-          @click="emit('change-mode', 'standard')"
-        >
-          常规路线
-        </button>
-        <button
-          type="button"
-          :aria-pressed="mode === 'accessible'"
-          :class="{ on: mode === 'accessible', acc: mode === 'accessible' }"
-          @click="emit('change-mode', 'accessible')"
-        >
-          电梯无障碍
+    <div class="route-top">
+      <h2 aria-live="polite"><I name="Navigation" :size="18" />{{ target.floor }}F · {{ target.name }}</h2>
+      <div class="quick-flags">
+        <button type="button" :aria-pressed="mode === 'accessible'" @click="$emit('toggle')">
+          <Accessibility :size="17" aria-hidden="true"/>无障碍
+          <span class="switch" aria-hidden="true"></span>
         </button>
       </div>
     </div>
-
-    <p v-if="mismatchNotice" class="mismatch-tip" role="alert">
-      <I name="CircleAlert" :size="16" />{{ mismatchNotice }}
-    </p>
-
-    <ol class="segments" aria-live="polite">
-      <li v-for="seg in segments" :key="seg.id">
-        <button
-          type="button"
-          class="seg-btn"
-          :class="{ active: activeFloor === seg.floor, accessible: mode === 'accessible' }"
-          :aria-current="activeFloor === seg.floor ? 'step' : undefined"
-          @click="emit('focus-floor', seg.floor)"
-        >
-          <span class="seg-badge" :class="[seg.kind, mode]">{{ seg.badge }}</span>
-          <span class="seg-text">
-            <strong>{{ seg.title }}</strong>
-            <small>{{ seg.detail }}</small>
+    <div v-if="moved.length" class="route-warning" role="alert">
+      <strong><I name="CircleAlert" :size="16" /> 部分诊室另有安排</strong>
+      <p v-for="d of moved" :key="d.id">{{ d.name }} · {{ d.room }}</p>
+      请以就诊凭证地址为准。
+    </div>
+    <ol aria-live="polite">
+      <li v-for="(step, i) in steps" :key="i">
+        <button type="button" :aria-label="`查看 ${step.floor}F，${step.title}`" @click="$emit('preview', step.floor)">
+          <span class="node">
+            <I v-if="i === steps.length - 1" name="MapPin" :size="19" :weight="2.4"/>
+            <I v-else-if="i" name="ArrowUp" :size="17" :weight="2.4"/>
           </span>
+          <span>
+            <strong>{{ step.title }}</strong>
+            <span class="direction">{{ step.detail }}</span>
+          </span>
+          <I v-if="step.floor !== activeFloor" name="ChevronRight" class="jump" :size="16"/>
         </button>
       </li>
     </ol>
-
-    <p class="route-foot">
-      {{
-        fallback
-          ? '当前环境未启用 3D 渲染，已切换为可读平面图与文字分段指引。'
-          : mapMode
-            ? '点击分段步骤可切换对应楼层预览；点击平面图诊区可重新定位。'
-            : '拖动旋转、双指缩放、点击房间定位；方向键旋转/俯仰，E 切无障碍电梯，R 复位。'
-      }}
-    </p>
+    <div v-if="here.length" class="consultations">
+      <div v-for="d in here" :key="d.id">
+        <b>{{ d.room.slice(prefix.length) }}</b>
+        <strong>{{ d.name }}</strong>
+        <span>{{ d.title }}</span>
+      </div>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .route-card {
-  width: calc(100% - 32px);
-  margin: 12px 16px 16px;
-  padding: 14px 16px;
-  background: var(--night-surface, #fffffffa);
-  border-radius: 13px;
-  border: 1px solid var(--night-edge, #d7e6e5);
-  box-shadow: 0 3px 16px #184e4c0d;
-  z-index: 2;
-  display: grid;
-  gap: 10px;
+  padding: var(--gutter);
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
-.route-head {
+.route-top, h2, .route-top button, .route-warning strong, .consultations div {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.dest-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--night-copy-mint, #006f63);
-}
-.dest-title h2 {
-  font-size: 16px;
-  margin: 0;
-  color: var(--night-title, #14363a);
-}
-.route-modes {
-  display: inline-flex;
-  background: var(--night-tint-blue, #f1f5f7);
-  padding: 3px;
-  border-radius: 9px;
-  gap: 2px;
-}
-.route-modes button {
-  min-height: 30px;
-  padding: 0 11px;
-  border-radius: 7px;
-  font-size: 12.5px;
-  color: var(--night-copy, #46606c);
-  font-weight: 540;
-  white-space: nowrap;
-}
-.route-modes button.on {
-  background: var(--night-surface, #ffffff);
-  color: var(--night-copy-mint, #006f63);
-  box-shadow: 0 1px 3px #102a4318;
-  font-weight: 640;
-}
-.route-modes button.on.acc {
-  background: #1d4ed8;
-  color: #ffffff;
-}
-.mismatch-tip {
-  display: flex;
-  align-items: flex-start;
   gap: 7px;
-  margin: 0;
-  padding: 8px 11px;
-  border-radius: 8px;
-  background: var(--night-tint-amber, #fff2e8);
-  color: var(--night-copy-red, #9a3412);
-  font-size: 12.5px;
-  line-height: 1.5;
 }
-.segments {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 8px;
-}
-.seg-btn {
-  width: 100%;
-  text-align: left;
-  justify-content: flex-start;
-  align-items: flex-start;
-  flex-direction: column;
+.route-top {
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 4px;
-  padding: 9px 11px;
-  border-radius: 10px;
-  border: 1px solid var(--night-edge, #e1eceb);
-  background: var(--night-well, #f9fcfc);
-  min-height: 44px;
+  margin: -4px 0 12px;
 }
-.seg-btn:hover {
-  border-color: var(--night-edge, #99d2c7);
-  background: var(--night-well, #f0faf7);
-}
-.seg-btn.active {
-  border-color: #007d71;
-  background: var(--night-tint-mint, #eaf8f4);
-}
-.seg-btn.active.accessible {
-  border-color: #1d4ed8;
-  background: var(--night-well, #eff6ff);
-}
-.seg-badge {
-  font-size: 11px;
-  font-weight: 650;
-  padding: 1px 7px;
-  border-radius: 5px;
-  background: var(--night-tint-mint, #e2eeed);
-  color: var(--night-title, #1e4b4c);
-}
-.seg-badge.vertical.accessible,
-.seg-badge.entrance.accessible {
-  background: var(--night-tint-blue, #dbeafe);
-  color: var(--night-copy-blue, #1e40af);
-}
-.seg-badge.destination {
-  background: var(--night-tint-amber, #fef3c7);
-  color: var(--night-copy-amber, #92400e);
-}
-.seg-text {
-  display: grid;
-  gap: 2px;
-}
-.seg-text strong {
+h2 { color: var(--ink); font-weight: 650; font-size: 17px; line-height: 1.4; }
+h2 svg, .node { color: var(--blue); }
+.route-top button {
+  border-radius: 6px;
+  color: var(--text);
+  min-height: 34px;
   font-size: 13px;
-  line-height: 1.35;
-  color: var(--night-title, #16353a);
+  gap: 4px;
 }
-.seg-text small {
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--night-copy, #546a76);
+.route-top button:is(:hover,[aria-pressed="true"]) { color: var(--action); }
+.switch { background: #8393aa; width: 27px; padding: 3px; border-radius: 10px; margin-left: 2px; }
+.switch::before { content: ''; display: block; width: 11px; height: 11px; border-radius: 50%; background: white; }
+[aria-pressed="true"] .switch { background: var(--brand); }
+[aria-pressed="true"] .switch::before { margin-left: auto; }
+ol { list-style: none; padding: 0; }
+li { position: relative; }
+li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 23px;
+  bottom: -6px;
+  border-left: 1.5px dashed var(--night-edge-blue, #a4bee6);
 }
-.route-foot {
-  margin: 0;
-  font-size: 12px;
-  color: var(--night-copy, #5c727e);
-  line-height: 1.5;
+li button {
+  text-align: left;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 21px minmax(0,1fr) auto;
+  justify-content: start;
+  align-items: start;
+  gap: 8px;
+  border-radius: 5px;
+  padding: 4px 0;
 }
-@media (max-width: 640px) {
-  .route-card {
-    width: calc(100% - 20px);
-    margin: 10px;
-    padding: 12px;
+li + li { padding-top: clamp(6px, 1.4vh, 16px); }
+.node { display: grid; height: 21px; place-items: center; }
+li:first-child .node::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: 3px solid var(--night-copy-mint, #06977f);
+  border-radius: 50%;
+}
+li strong { font-weight: 580; line-height: 21px; color: var(--ink); }
+li button:hover strong { color: var(--action); }
+.direction { display: block; font-size: 13px; color: var(--mid); margin-top: 3px; line-height: 1.6; }
+.jump { margin-top: 3px; color: var(--action); }
+.consultations { display: grid; gap: 8px; margin: 8px 0 0 28px; font-size: 13px; }
+.consultations div { flex-wrap: wrap; color: var(--mid); }
+.consultations b { color: var(--action); background: var(--wash); border-radius: 4px; padding: 1px 6px; }
+.consultations strong { color: var(--ink); font-weight: 550; }
+.route-warning { margin: 0 0 10px; padding: 10px; border-radius: 6px; background: var(--warn-bg); color: var(--orange); font-size: 13px; }
+@media (max-height: 850px) {
+  @container guide (min-width: 861px) {
+    .route-top { margin: -6px 0 6px; }
+    li + li { padding-top: 4px; }
+    .direction { margin-top: 1px; }
+    .consultations { gap: 4px; }
+    .route-card { padding-block: 15px; }
   }
-  .segments {
-    grid-template-columns: 1fr;
-  }
-  .route-modes button {
-    min-height: 36px;
-  }
 }
-@media (pointer: coarse) {
-  .route-modes button {
-    min-height: 44px;
-  }
+@container guide (max-width: 860px) {
+  .route-card { border-top: 0; border-bottom: 1px solid var(--line); }
+  .route-top { margin: -6px 0 5px; }
+  .route-top button { min-height: 44px; }
+  li + li { padding-top: 5px; }
 }
+@container guide (max-width: 342px) {
+  .route-top button svg, h2 svg { display: none; }
+  h2 { font-size: 16px; }
+}
+:global(.care-large .route-card h2) { font-size: 19px; }
+:global(.care-large .route-card button), :global(.care-large .route-card .direction),
+:global(.care-large .route-card .consultations) { font-size: 16px; }
 </style>

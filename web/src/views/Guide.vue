@@ -3,40 +3,16 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useHis } from '../store'
 import GuideMap from './GuideMap.vue'
+import { resolveLocation } from './wayfinding/wayfindingData'
 
-const h = useHis(),
-  route = useRoute()
-const rooms = [
-  ['挂号收费', '候诊大厅', '门诊药房'],
-  ['检查区', '检验区', '处置区'],
-  ['呼吸内科', '消化内科', '心血管内科'],
-  ['普外科', '儿科', '眼科'],
-]
-
-// Map labels describe fixed locations in the teaching building. A newly
-// configured desk must never be silently projected onto a different floor.
-const guide = computed(() => {
-  const places = rooms.flat()
-  const current = route.query.clinic ? h.doctor(Number(route.query.clinic)) : undefined
-  const name = current?.department || String(route.query.to || '')
-  if (!name && !route.query.clinic) return { start: 1, label: '', locations: [] }
-  const physicalDesk = h.board.services.some((item) => item.destination === name) || name === '1F · 门诊药房'
-  const label = physicalDesk ? name.replace(/^[1-9]F · /, '') : name
-  const index = places.indexOf(label)
-  const prefix = Math.floor(index / 3) + 1 + 'F · '
-  const matches = current ? [current] : h.board.doctors.filter((d) => d.department === name)
-  const locations = physicalDesk ? [name] : matches.map((d) => d.name + ' · ' + d.room)
-  const mapped =
-    index >= 0 && (physicalDesk ? name === prefix + label : matches.every((d) => d.room.startsWith(prefix)))
-  return {
-    start: mapped ? index : -1,
-    label: physicalDesk ? '办理地点' : matches.length ? name : '',
-    locations,
-  }
-})
+const h = useHis()
+const route = useRoute()
+const guide = computed(() =>
+  resolveLocation(String(route.query.to ?? ''), String(route.query.clinic ?? ''), h.board.doctors, h.board.services),
+)
 </script>
 <template>
-  <section v-if="guide.start < 0" class="panel directory-location">
+  <section v-if="!guide.place" class="panel directory-location">
     <I name="MapPin" :size="26" />
     <small>院内导览 · 当前安排</small>
     <h2>{{ guide.label || '请核对办理地点' }}</h2>
@@ -47,7 +23,7 @@ const guide = computed(() => {
       <RouterLink class="secondary" to="/guide">浏览楼层图</RouterLink>
     </div>
   </section>
-  <GuideMap v-else :rooms="rooms" :start="guide.start" />
+  <GuideMap v-else :start="guide.place" :address="route.fullPath" />
 </template>
 <style scoped>
 .directory-location {
