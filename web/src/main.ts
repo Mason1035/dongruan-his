@@ -41,8 +41,3 @@ const router = createRouter({
 const app = createApp(App)
 app.component('I', Icon)
 app.use(createPinia()).use(router).mount('#app')
-declare module 'vue' {
-  export interface GlobalComponents {
-    I: typeof Icon
-  }
-}

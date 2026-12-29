@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const installed = import.meta.env.MODE === 'patient-app'
 import { usePatientBack } from "../patientBack"
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElDialog } from 'element-plus'
@@ -298,7 +299,7 @@ usePatientBack(40, () => {
               {{ qrVisible ? '收起付款码' : '显示模拟付款码' }}
             </button>
             <PayQr :url="url" />
-            <a :href="url" target="_blank" rel="noopener noreferrer" class="pay-open"
+            <a v-if="!installed" :href="url" target="_blank" rel="noopener noreferrer" class="pay-open"
               >打开模拟付款页 <I name="ExternalLink" :size="14"
             /></a>
           </div>
@@ -365,7 +366,7 @@ usePatientBack(40, () => {
         </button>
       </template>
       <template v-else>
-        <button v-if="paid && (!reg || paper)" class="secondary" @click="printTicket">
+        <button v-if="!installed && paid && (!reg || paper)" class="secondary" @click="printTicket">
           <I name="Printer" :size="16" />打印凭证
         </button>
         <button class="secondary" @click="finish" :disabled="busy">{{ paid ? '完成' : '返回' }}</button>

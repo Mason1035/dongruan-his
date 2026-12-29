@@ -11,7 +11,8 @@ function save() {
   const link = document.createElement('a')
   link.href = href
   link.download = '教学模拟影像-' + p.code + '.svg'
-  link.click()
+  document.body.append(link)
+  try { link.click() } finally { link.remove() }
   setTimeout(() => URL.revokeObjectURL(href), 2000)
 }
 </script>

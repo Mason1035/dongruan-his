@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Paper, PaperRow } from '../paper'
+import { visitPaper, feesPaper } from '../visitPaper'
 import SavePdf from './SavePdf.vue'
 import { usePatientBack } from '../patientBack'
 import { computed, ref, onMounted, onBeforeUnmount, watch, nextTick, onActivated, onDeactivated } from 'vue'
@@ -242,53 +242,6 @@ async function before(done: () => void) {
   if (compose.value && !(await confirm(patientLabel()+' 的开单内容尚未提交，确定放弃吗？','关闭就诊详情','放弃并关闭'))) return
   if (await canClose()) done()
 }
-function visitPaper(): Paper {
-  const item = v.value
-  return {
-    title: '门诊挂号凭证',
-    subtitle: '就诊号  ' + vid(item.id) + '    /    ' + states[item.visitState],
-    rows: [
-      ['就诊人', item.realName],
-      ['就诊时间', item.visitDay + '  ' + slotText(item.slotCode)],
-      ['就诊地点', [doc.value?.department, doc.value?.room].filter(Boolean).join('  ')],
-      ['接诊医生', doc.value?.name || '待确认'],
-      ['候诊号', ticket(item.queueNo)],
-      ['挂号费', money(item.registrationFee)],
-      ['就诊提示', '请留意就诊卡上的报到时间与地点。改约、退号后以最新状态为准。'],
-    ],
-  }
-}
-function feesPaper(): Paper {
-  const d = detail.value!
-  const rows: PaperRow[] = [
-    ['就诊人', d.visit.realName],
-    ['累计实收', money(d.receipts.reduce((n, r) => n + r.amount, 0))],
-  ]
-  for (const r of d.receipts) {
-    const name =
-      r.itemName || (r.orderId ? d.orders.find((i) => i.id === r.orderId)?.itemName : '挂号费') || '门诊项目'
-    rows.push([
-      r.method + '  #' + r.id,
-      [
-        name + '    ' + money(r.amount) + '    ' + channels[r.payChannel],
-        r.createdAt.replace('T', ' ').slice(0, 19),
-        '经办  ' + r.actor,
-        r.sourceActor ? '原收款人  ' + r.sourceActor : '',
-        r.tradeNo ? '商户单号  ' + r.tradeNo : '',
-        r.bundleNo ? '合并付款单  ' + r.bundleNo : '',
-        r.gatewayNo ? '渠道流水  ' + r.gatewayNo : '',
-        r.originalNo ? '原收款单  ' + r.originalNo : '',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    ])
-  }
-  return {
-    title: '门诊费用明细',
-    subtitle: vid(d.visit.id) + '    /    就诊日  ' + d.visit.visitDay + '    /    模拟收退款流水',
-    rows,
-  }
-}
 function print() {
   window.print()
 }
@@ -404,7 +357,7 @@ if (!props.dockId) usePatientBack(10, close)
               !['SUSPENDED', 'EXPIRED'].includes(v.arrivalStatus || '')
             "
             label="凭证"
-            :paper="visitPaper"
+            :paper="() => visitPaper(v, doc)"
           />
           <button
             v-if="h.role === 'ADMIN'"
@@ -657,7 +610,7 @@ if (!props.dockId) usePatientBack(10, close)
             <span class="receipt-brand">东软云医疗 · 模拟费用明细　</span>累计实收
             {{ money(detail.receipts.reduce((s, r) => s + r.amount, 0)) }}
           </h3>
-          <SavePdf class="last" label="费用" :paper="feesPaper" />
+          <SavePdf class="last" label="费用" :paper="() => feesPaper(detail!)" />
           <button class="link" @click="print"><I name="Printer" />打印</button>
         </div>
         <article v-for="r in detail.receipts" :key="r.id">

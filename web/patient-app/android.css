@@ -1,0 +1,62 @@
+html.dr-android {overscroll-behavior-y: contain; -webkit-tap-highlight-color: rgb(0 121 104 / .1)}
+.dr-android .app-start {
+  min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:var(--surface); padding:32px 26px; text-align:center; gap:14px
+}
+.dr-android .app-start h1 {font-size:23px; color:var(--ink); font-weight:650}
+.dr-android .app-start p {max-width:21em; line-height:1.75; color:var(--mid)}
+.dr-android .app-start .primary {min-width:166px; margin-top:8px}
+.dr-android .app-start button {min-height:48px}
+.dr-android .entry.patient {min-height:100dvh}
+.dr-android .entry.patient header {padding:8px 18px; min-height:62px}
+.dr-android .entry.patient .night-switch {gap:6px; font-size:13px}
+.dr-android .entry.patient .night-switch .switch-dot {display:none}
+.dr-android .entry.patient .entry-form {border-radius:20px; box-shadow:0 6px 24px #123c4410}
+.dr-android .entry.patient .entry-form :is(input:not([type="checkbox"]),.primary, .preview-slots) {
+  min-height:48px; border-radius:12px
+}
+.dr-android .entry.patient .entry-form .primary {font-weight:650; background:var(--night-action, #007767); border-color:transparent}
+.dr-android .entry.patient .entry-form .entry-actions button {min-height:44px; font-weight:570}
+.dr-android .entry.patient footer .entry-source {display:block; text-align:center; padding:0}
+.dr-android .entry.patient footer {line-height:1.6; font-size:12px}
+.dr-android .entry.patient .entry-form .entry-heading h1 {font-size:24px; font-weight:700; color:var(--ink)}
+.dr-android .app-visit.el-drawer .el-drawer__header {margin:0; padding:10px 16px; gap:8px; border-bottom:1px solid var(--line)}
+.dr-android .app-visit.el-drawer .el-drawer__header h2 {flex:1; font-size:19px; color:var(--ink)}
+.dr-android .app-visit.el-drawer .el-drawer__body {padding:16px}
+.dr-android .app-visit .el-drawer__close-btn {width:44px;height:44px}
+.dr-android .app-visit .el-drawer__header .large-type {flex:none}
+.dr-android .app-visit .el-drawer__body button.link {min-height:44px}
+/* The Android picker exports only the selected document. Keep browser-wide printing out of the app. */
+.dr-android.native-files .app-visit button.print-one {display:none}
+@media (max-width: 700px) {
+  .dr-android .entry.patient {
+    --photo-height:clamp(118px,min(46vw,23svh),252px);
+    background:var(--surface)
+  }
+  .dr-android .entry.patient main {display:flex; flex-direction:column; align-items:stretch; padding:calc(var(--photo-height) - 24px) 0 0; background:var(--surface)}
+  .dr-android .entry.patient .entry-campus {height:var(--photo-height); background-position:52% 51%; opacity:1}
+  .dr-android.dr-night .entry.patient .entry-campus {opacity:.75}
+  .dr-android .entry.patient .entry-form {
+    margin:0 auto; max-width:520px; width:100%; padding:18px clamp(16px,5.7vw,30px) 8px;
+    border-radius:25px 25px 0 0; box-shadow:none; border:0
+  }
+  .dr-android .entry.patient .entry-form > p:not(.danger) {margin:5px 0 17px; line-height:1.55}
+  .dr-android .entry.patient .entry-form .preview-slots {margin-bottom:17px}
+  .dr-android .entry.patient footer {padding:8px 12px 16px; gap:2px}
+  .dr-android .entry.patient .entry-password {margin-bottom:17px}
+  .dr-android .care-app nav {box-shadow:0 -3px 18px #1a454a0b}
+  .dr-android .care-app nav a {min-width:0; min-height:54px}
+  .dr-android .care-app nav .selected {font-weight:670}
+}
+@media (max-height:690px) and (max-width:700px) {
+  .dr-android .entry.patient {--photo-height:94px}
+  .dr-android .entry.patient header {min-height:54px; padding-block:4px}
+  .dr-android .entry.patient .entry-form {padding-top:10px}
+  .dr-android .entry.patient .entry-form > p:not(.danger) {margin:0 0 10px}
+  .dr-android .entry.patient .entry-form .preview-slots {margin-bottom:11px}
+}
+@media (max-height:460px) {
+  .dr-android .entry.patient .entry-campus {display:none}
+  .dr-android .entry.patient main {padding-block:0}
+  .dr-android .entry.patient .entry-form {border-radius:0; box-shadow:none}
+}

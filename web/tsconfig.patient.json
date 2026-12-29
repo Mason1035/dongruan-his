@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.app.json",
+  "include": ["env.d.ts", "src/components.d.ts", "patient-app/**/*"],
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.patient.tsbuildinfo"
+  }
+}

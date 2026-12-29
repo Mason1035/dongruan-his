@@ -17,6 +17,7 @@ import PrescriptionList from './rx/PrescriptionList.vue'
 import HealthRecords from './health-records/HealthRecords.vue'
 import ReportCenter from './report-center/ReportCenter.vue'
 const Guide = defineAsyncComponent(() => import('./Guide.vue'))
+withDefaults(defineProps<{ brand?: string }>(), { brand: '东软云医疗' })
 const h = useHis(),
   route = useRoute()
 const tabs = [
@@ -112,7 +113,7 @@ function payReportItem({ visitId, itemId }: ReportTarget) {
 <template>
   <div class="care-app">
     <header>
-      <RouterLink to="/patient"><img src="/mark.svg" alt="" /><b>东软云医疗</b></RouterLink>
+      <RouterLink to="/patient"><img src="/mark.svg" alt="" /><b>{{ brand }}</b></RouterLink>
       <PatientTextSize />
       <RouterLink
         to="/profile"

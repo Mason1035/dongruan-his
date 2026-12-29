@@ -1,5 +1,5 @@
 import axios from 'axios'
-const entrance = location.pathname.replaceAll('/', '')
+const entrance = import.meta.env.MODE === 'patient-app' ? 'patient' : location.pathname.replaceAll('/', '')
 export const portal = ['workbench', 'admin', 'patient'].includes(entrance) ? entrance : ''
 const selectorKey = 'dr-tab-' + portal
 export class ApiFailure extends Error {
@@ -35,6 +35,16 @@ export async function apiFor<T>(session: string, url: string, data?: unknown, me
       headers: { 'X-Session': session, 'X-Portal': portal },
     })
     if (result.data?.status !== 200) throw new Error('响应格式有误')
+    if (import.meta.env.MODE === 'patient-app' &&
+        (url === '/login' || url === '/account/switch' || url.split('?')[0] === '/board') &&
+        result.data.list?.actor?.role !== 'PATIENT') {
+      // Reject even a successful response if the server sent a different portal's session.
+      if (session && token() === session) {
+        clear()
+        window.dispatchEvent(new Event('session-expired'))
+      }
+      throw new Error('此应用仅限患者使用，请用就诊卡账号登录。')
+    }
     return result.data.list as T
   } catch (e) {
     if (axios.isAxiosError(e)) {

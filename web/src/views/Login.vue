@@ -11,6 +11,7 @@ import PatientTextSize from './PatientTextSize.vue'
 import { dateText, slotText, type Choice, type ScheduleDay } from '../appointments'
 import { readGuestSlot, saveGuestSlot } from '../guestSlot'
 import { useRouter } from 'vue-router'
+const installed = import.meta.env.MODE === 'patient-app'
 const h = useHis(),
   router = useRouter()
 const entries = [
@@ -21,7 +22,7 @@ const entries = [
     subtitle: '预约挂号、缴费与报告',
     name: '身份证号 / 手机号 / 就诊卡号',
   },
-  {
+  ...(installed ? [] : [{
     path: 'workbench',
     title: '医护工作台',
     icon: 'Stethoscope',
@@ -34,7 +35,7 @@ const entries = [
     icon: 'ShieldCheck',
     subtitle: '运营、排班与权限管理',
     name: '管理工号',
-  },
+  }]),
 ]
 const restored = ref(portal === 'patient' ? readGuestSlot() : undefined)
 const browsing = ref(restored.value?.stage === 'picker')
@@ -148,6 +149,13 @@ function change(m: typeof mode.value) {
   repeated.value = ''
   card.value = undefined
 }
+function backToLogin() {
+  if (pending.value || restoring.value) return true
+  if (mode.value === 'login') return false
+  change('login')
+  return true
+}
+defineExpose({ backToLogin })
 async function submit() {
   if (pending.value || restoring.value) return
   pending.value = true
@@ -197,15 +205,19 @@ async function submit() {
 <template>
   <div class="entry" :class="portal || 'lobby'">
     <header>
-      <a href="/" class="entry-name"><img src="/mark.svg" alt="" />东软云医疗</a>
-      <a v-if="current" class="entry-back" href="/"><I name="ArrowLeftRight" :size="15" />切换入口</a>
-      <a v-else class="entry-back" href="/#/screen" target="_blank" rel="noopener"
-        ><I name="MonitorPlay" />候诊大屏</a
-      >
+      <template v-if="installed">
+        <div class="entry-name"><img src="/mark.svg" alt="" />东软云医院</div>
+        <ThemeToggle />
+      </template>
+      <template v-else>
+        <a href="/" class="entry-name"><img src="/mark.svg" alt="" />东软云医疗</a>
+        <a v-if="current" class="entry-back" href="/"><I name="ArrowLeftRight" :size="15" />切换入口</a>
+        <a v-else class="entry-back" href="/#/screen" target="_blank" rel="noopener"><I name="MonitorPlay" />候诊大屏</a>
+      </template>
     </header>
     <main>
       <div class="entry-campus" aria-hidden="true"></div>
-      <div v-if="!current" class="entry-list">
+      <div v-if="!installed && !current" class="entry-list">
         <h1>门诊服务大厅</h1>
         <p>请选择您的身份，进入相应服务</p>
         <a v-for="e of entries" :key="e.path" :href="'/' + e.path">
@@ -232,7 +244,7 @@ async function submit() {
                   : '当前环境无法使用模拟手机号，请本人到服务窗口核验后重置密码。'
                 : patient
                   ? '手机号需先绑定，三种方式共用就诊卡密码。'
-                  : '请使用本人' + current.name + '登录'
+                  : '请使用本人' + current?.name + '登录'
           }}
         </p>
         <div v-if="notice" class="reset-success" role="status"><I name="CheckCircle2" />{{ notice }}</div>
@@ -259,7 +271,7 @@ async function submit() {
           <IdentityNumber v-model="form.idNumber" @update:model-value="error = ''" />
         </template>
         <label v-else-if="mode === 'login'"
-          >{{ current.name
+          >{{ current?.name
           }}<input
             id="entry-account"
             ref="accountField"
@@ -270,7 +282,7 @@ async function submit() {
             :spellcheck="false"
             required
             maxlength="24"
-            :placeholder="patient ? '请输入任一号码' : '请输入' + current.name"
+            :placeholder="patient ? '请输入任一号码' : '请输入' + current?.name"
             @focus="editAccount"
             @blur="finishAccount"
             @input="error = ''"
@@ -380,9 +392,12 @@ async function submit() {
     </main>
     <Register v-if="browsing" guest :initial="restored" @close="discardChoice" @login="pick" />
     <footer>
-      <span>东软云医疗 · 门诊信息系统</span>
-      <a href="https://www.sctcm120.cn/" target="_blank" rel="noopener noreferrer" class="entry-source">院景来源 · 成都中医药大学附属医院</a>
-      <ThemeToggle v-if="portal" />
+      <span v-if="installed" class="entry-source">院景来源 · 成都中医药大学附属医院</span>
+      <template v-else>
+        <span>东软云医疗 · 门诊信息系统</span>
+        <a href="https://www.sctcm120.cn/" target="_blank" rel="noopener noreferrer" class="entry-source">院景来源 · 成都中医药大学附属医院</a>
+        <ThemeToggle v-if="portal" />
+      </template>
       <span>教学环境　仅使用模拟数据</span>
     </footer>
   </div>
