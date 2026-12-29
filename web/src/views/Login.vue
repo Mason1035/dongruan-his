@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import ThemeToggle from './ThemeToggle.vue'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted } from 'vue'
 import { useHis } from '../store'
-import { readIdentity } from '../identity'
+import { maskLoginNumber, readIdentity } from '../identity'
 import IdentityNumber from './IdentityNumber.vue'
 import { api, portal } from '../api'
 import PhoneChallenge from './PhoneChallenge.vue'
@@ -19,7 +19,7 @@ const entries = [
     title: '患者服务',
     icon: 'FileHeart',
     subtitle: '预约挂号、缴费与报告',
-    name: '就诊卡号',
+    name: '身份证号 / 手机号 / 就诊卡号',
   },
   {
     path: 'workbench',
@@ -92,6 +92,25 @@ const account = ref(''),
   repeated = ref(''),
   error = ref(''),
   pending = ref(false)
+const accountField = ref<HTMLInputElement>()
+const editingAccount = ref(false)
+// Keep the submitted account separate from the display text, including on Enter and after a failed login.
+const displayAccount = computed({
+  get: () => patient && !editingAccount.value ? maskLoginNumber(account.value) : account.value,
+  set: (value: string) => { account.value = value },
+})
+async function editAccount() {
+  const masked = displayAccount.value !== account.value
+  editingAccount.value = true
+  if (masked) {
+    await nextTick()
+    if (editingAccount.value) accountField.value?.select()
+  }
+}
+function finishAccount() {
+  if (patient) account.value = account.value.trim().toUpperCase()
+  editingAccount.value = false
+}
 type CardResult = { card: number; masked?: string }
 const card = ref<CardResult>()
 const title = computed(() =>
@@ -121,6 +140,8 @@ function change(m: typeof mode.value) {
   notice.value = ''
   visiblePassword.value = false
   form.value = { name: '', idNumber: '', confirmed: false }
+  if (mode.value === 'login') account.value = ''
+  editingAccount.value = false
   mode.value = m
   error.value = ''
   password.value = ''
@@ -133,8 +154,14 @@ async function submit() {
   error.value = ''
   try {
     if (mode.value === 'login') {
+      const input = account.value.trim()
+      if (patient && !/^[1-9][0-9]{0,15}$/.test(input)) {
+        if (input.length !== 18) throw new Error('请输入身份证号、已绑定的手机号或就诊卡号')
+        const id = readIdentity(input, h.today)
+        if ('error' in id) throw new Error(id.error)
+      }
       await prepareLanding()
-      await h.login(account.value.trim(), password.value)
+      await h.login(patient ? input.toUpperCase() : input, password.value)
       openSelection()
     } else if (mode.value === 'register') {
       const id = readIdentity(form.value.idNumber, h.today)
@@ -204,7 +231,7 @@ async function submit() {
                   ? '输入已绑定的模拟手机号，换设备也能重置密码。'
                   : '当前环境无法使用模拟手机号，请本人到服务窗口核验后重置密码。'
                 : patient
-                  ? '使用就诊卡登录，新用户可自助建卡。'
+                  ? '手机号需先绑定，三种方式共用就诊卡密码。'
                   : '请使用本人' + current.name + '登录'
           }}
         </p>
@@ -234,12 +261,19 @@ async function submit() {
         <label v-else-if="mode === 'login'"
           >{{ current.name
           }}<input
-            v-model="account"
+            id="entry-account"
+            ref="accountField"
+            v-model="displayAccount"
             autocomplete="username"
-            :inputmode="patient ? 'numeric' : 'text'"
+            inputmode="text"
+            autocapitalize="off"
+            :spellcheck="false"
             required
             maxlength="24"
-            :placeholder="'请输入' + current.name"
+            :placeholder="patient ? '请输入任一号码' : '请输入' + current.name"
+            @focus="editAccount"
+            @blur="finishAccount"
+            @input="error = ''"
         /></label>
         <PhoneChallenge
           v-if="canReset && mode !== 'login'"
@@ -332,12 +366,12 @@ async function submit() {
           <h1>建卡成功</h1>
           <PatientTextSize />
         </div>
-        <p>请记好就诊卡号，下次使用卡号和密码登录。</p>
+        <p>请记好就诊卡号。下次可用卡号或登记的身份证号和密码登录。</p>
         <div class="card-keys" role="status">
           就诊卡号<b>{{ card.card }}</b>
         </div>
-        <div v-if="card.masked" class="reset-tip">已绑定 {{ card.masked }}，仅用于找回密码。</div>
-        <div v-else-if="canReset" class="reset-tip">可在「我的 → 账号安全」绑定手机号，方便找回密码。</div>
+        <div v-if="card.masked" class="reset-tip">已绑定 {{ card.masked }}，可用该号码和密码登录，也可找回密码。</div>
+        <div v-else-if="canReset" class="reset-tip">可在「我的 → 账号安全」绑定手机号，用于登录和找回密码。</div>
         <button class="primary" :disabled="pending" @click="enterCard">
           {{ pending ? '正在登录…' : '进入患者服务' }}
         </button>

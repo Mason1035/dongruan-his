@@ -36,7 +36,7 @@ const invalid = computed(() => 'error' in result.value && (value.value.length >=
         <I name="CheckCircle2" :size="15" /> 格式正确 · {{ result.gender }} · {{ result.age }} 岁
       </span>
       <span v-else-if="invalid" class="danger">{{ result.error }}</span>
-      <span>请使用虚构号码，仅保存防重复建卡的摘要。</span>
+      <span>请使用虚构号码。仅保存摘要，用于防止重复建卡和登录核对。</span>
     </div>
   </div>
 </template>

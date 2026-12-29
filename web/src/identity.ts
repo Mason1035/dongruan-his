@@ -25,3 +25,10 @@ export function readIdentity(input: string, today: string): Identity {
   if (idNumber[17] !== checkDigit(idNumber)) return { error: '身份证校验位不正确，请核对号码' }
   return { idNumber, age, gender: Number(idNumber[16]) % 2 ? '男' : '女' }
 }
+
+/** Blur only. Card numbers remain legible, personal numbers must never become the submitted mask. */
+export function maskLoginNumber(value: string) {
+  if (/^1[3-9][0-9]{9}$/.test(value)) return value.slice(0, 3) + '****' + value.slice(-4)
+  if (/^[0-9]{17}[0-9Xx]$/.test(value)) return value.slice(0, 3) + '***********' + value.slice(-4)
+  return value
+}

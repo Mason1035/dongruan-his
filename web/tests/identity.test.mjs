@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readIdentity } from '../src/identity.ts'
+import { maskLoginNumber, readIdentity } from '../src/identity.ts'
 
 test('建卡按医院日期识别闰日、末位 x 与顺序码性别', () => {
   const sample = '51999920000229001X'
@@ -13,4 +13,10 @@ test('缺失、长短错误、地址码、生日、顺序码和校验位不合�
     '51999920010229001X', '51999920770101001X', '51999920000229000X', '519999200002290012']) {
     assert.ok(readIdentity(input, '2026-12-28').error)
   }
+})
+
+test('患者登录时隐藏手机号及身份证号中段，保留就诊卡号和身份证末位 X', () => {
+  assert.equal(maskLoginNumber('13100000001'), '131****0001')
+  assert.equal(maskLoginNumber('51999920000229001X'), '519***********001X')
+  for (const value of ['', '123', '1234567890123456']) assert.equal(maskLoginNumber(value), value)
 })

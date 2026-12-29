@@ -39,7 +39,7 @@ async function save() {
       confirmed: confirmed.value,
     })
     edit()
-    notice.value = unlink ? '已解绑，请继续使用就诊卡登录。' : '已绑定，可在任意设备通过「忘记密码」重置密码。'
+    notice.value = unlink ? '已解绑，原手机号不能再用于登录或找回密码。' : '已绑定，可用该手机号和就诊卡密码登录。'
   } catch (e) {
     error.value = (e as Error).message
   } finally {
@@ -48,9 +48,9 @@ async function save() {
 }
 </script>
 <template>
-  <section aria-label="找回密码手机号" class="phone-settings">
+  <section aria-label="绑定手机号" class="phone-settings">
     <div class="row">
-      <b>找回密码手机号</b>
+      <b>绑定手机号</b>
       <span v-if="status">{{ status.masked || '未绑定' }}</span>
       <div v-if="status && !mode" class="last row">
         <button type="button" class="link" @click="edit('bind')">
@@ -59,7 +59,7 @@ async function save() {
         <button v-if="status.masked" type="button" class="link danger" @click="edit('unbind')">解绑</button>
       </div>
     </div>
-    <p>手机号仅用于找回密码，不能用验证码登录。换设备后仍可找回。</p>
+    <p>绑定后可用手机号和就诊卡密码登录，也可跨设备找回密码。验证码不能登录。</p>
     <p>教学模拟不发送短信，知道号码的人就能获取模拟验证码。请只绑定虚构号码。</p>
     <form v-if="mode" @submit.prevent="save">
       <PhoneChallenge
