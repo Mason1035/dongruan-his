@@ -10,7 +10,7 @@ fi
 command -v openssl >/dev/null
 resources=../his-outpatient/src/main/resources
 if [[ -f schema.sql ]]; then
-  ddl=(schema.sql upgrade-2.1.mysql.sql upgrade-2.1.1.mysql.sql upgrade-2.1.2.mysql.sql upgrade-3.0.mysql.sql upgrade-3.0.1.mysql.sql upgrade-3.0.2.mysql.sql upgrade-3.0.3.mysql.sql upgrade-3.0.4.mysql.sql upgrade-3.0.5.mysql.sql upgrade-3.0.6.mysql.sql upgrade-3.0.7.mysql.sql upgrade-3.0.8.mysql.sql upgrade-4.0.1.mysql.sql upgrade-4.0.2.mysql.sql upgrade-4.0.3.mysql.sql upgrade-4.0.4.mysql.sql upgrade-4.0.5.mysql.sql upgrade-4.0.6.mysql.sql upgrade-4.0.7.mysql.sql upgrade-4.1.0.mysql.sql upgrade-4.1.1.mysql.sql)
+  ddl=(schema.sql upgrade-2.1.mysql.sql upgrade-2.1.1.mysql.sql upgrade-2.1.2.mysql.sql upgrade-3.0.mysql.sql upgrade-3.0.1.mysql.sql upgrade-3.0.2.mysql.sql upgrade-3.0.3.mysql.sql upgrade-3.0.4.mysql.sql upgrade-3.0.5.mysql.sql upgrade-3.0.6.mysql.sql upgrade-3.0.7.mysql.sql upgrade-3.0.8.mysql.sql upgrade-4.0.1.mysql.sql upgrade-4.0.2.mysql.sql upgrade-4.0.3.mysql.sql upgrade-4.0.4.mysql.sql upgrade-4.0.5.mysql.sql upgrade-4.0.6.mysql.sql upgrade-4.0.7.mysql.sql upgrade-4.1.0.mysql.sql upgrade-4.1.1.mysql.sql upgrade-4.1.2.mysql.sql)
 else
   ddl=("$resources/schema.sql" "$resources/db/migration/V2_1__sessions_inventory_templates.sql" "$resources/db/migration/V2_1_1__shift_quotas.sql" "$resources/db/migration/V2_1_2__directory_state.sql" "$resources/db/migration/V3_0__booking.sql" "$resources/db/migration/V3_0_1__card.sql" "$resources/db/migration/V3_0_2__clinical.sql" "$resources/db/migration/V3_0_3__supply.sql" "$resources/db/migration/V3_0_4__reconciliation.sql" "$resources/db/migration/V3_0_5__assistant.sql" "$resources/db/migration/V3_0_6__patient_guides.sql" "$resources/db/migration/V3_0_7__waitlist_message.sql" "$resources/db/migration/V3_0_8__visit_intake.sql"
     "$resources/db/migration/V4_0_1__nursing.sql"
@@ -21,7 +21,8 @@ else
     "$resources/db/migration/V4_0_6__governance.sql"
     "$resources/db/migration/V4_0_7__journey.sql"
     "$resources/db/migration/V4_1_0__patient_identity.sql"
-    "$resources/db/migration/V4_1_1__phone_reset.sql")
+    "$resources/db/migration/V4_1_1__phone_reset.sql"
+    "$resources/db/migration/V4_1_2__phone_devices.sql")
 fi
 for file in "${ddl[@]}"; do
   [[ -r "$file" ]] || { echo "缺少建库文件 $file" >&2; exit 1; }

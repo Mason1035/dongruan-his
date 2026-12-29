@@ -48,7 +48,7 @@ public class DemoPhoneController {
     public record UnbindInput(String password, String binding, boolean confirmed) {
         @Override public String toString() { return "UnbindInput[redacted]"; }
     }
-    public record Status(String masked, String binding, boolean trusted) {}
+    public record Status(String masked, String binding) {}
 
     private Access.Session owner() {
         phones.requirePortal();
@@ -59,7 +59,7 @@ public class DemoPhoneController {
     }
 
     private RestBean<Status> status(Binding b) {
-        return new RestBean<>(b == null ? new Status("", "", false) : new Status(b.masked(), b.ref(), phones.trusted(b)));
+        return new RestBean<>(b == null ? new Status("", "") : new Status(b.masked(), b.ref()));
     }
 
     @GetMapping
@@ -117,7 +117,7 @@ public class DemoPhoneController {
         Binding updated = phones.store(s.actor().ownerId(), input.mobile(), key, prior);
         sessions.endOtherLogins(s);
         directory.log(s.actor().signature(), prior == null ? "绑定找回密码手机号" : "换绑找回密码手机号");
-        return new RestBean<>(new Status(updated.masked(), updated.ref(), true));
+        return status(updated);
     }
 
     @PostMapping("/unbind")
@@ -139,7 +139,7 @@ public class DemoPhoneController {
     @PostMapping("/reset-code")
     public RestBean<DemoSms.Message> resetCode(@RequestBody NumberInput input) {
         String key = sendKey(input);
-        return new RestBean<>(sms.issue(resetSubject(phones.handset(key)), key));
+        return new RestBean<>(sms.issue(resetSubject(phones.forReset(key)), key));
     }
 
     @PostMapping("/reset-password")
@@ -148,10 +148,10 @@ public class DemoPhoneController {
         phones.requirePortal();
         access.limit("sms-reset:" + request.getRemoteAddr(), 15);
         String key = identity.mobileKey(input.mobile());
-        Binding b = phones.handset(key);
+        Binding b = phones.forReset(key);
         access.limit("sms-verify:" + key, 12);
         security.lock(b.card());
-        check(b.equals(phones.handset(key)), "绑定信息已变化，请重新获取模拟验证码");
+        check(b.equals(phones.forReset(key)), "绑定信息已变化，请重新获取模拟验证码");
         sms.consume(resetSubject(b), key, input.challenge(), input.code());
         security.reset(b.card(), input.password());
         directory.log("就诊卡 " + b.card(), "通过模拟手机号重置密码并撤回家庭授权");

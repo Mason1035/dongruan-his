@@ -1,17 +1,14 @@
 package cn.dongruan.his;
 
 import static cn.dongruan.his.common.Domain.*;
-import static cn.dongruan.his.LoginSessions.digest;
-import jakarta.servlet.http.*;
-import java.time.Duration;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Set;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 
-/** The teaching browser stands in for the handset. A number alone cannot receive a reset code. */
+/** Teaching-only phone lookup. Reset challenges follow the active binding and card revision across devices. */
 @Service
 final class PatientPhone {
     private static final Set<String> LOCAL = Set.of("127.0.0.1", "::1", "[::1]", "0:0:0:0:0:0:0:1", "localhost");
@@ -20,24 +17,22 @@ final class PatientPhone {
     private final JdbcTemplate db;
     private final DemoSms sms;
     private final HttpServletRequest request;
-    private final HttpServletResponse response;
 
     PatientPhone(Access access, PatientIdentity identity, JdbcTemplate db, DemoSms sms,
-            HttpServletRequest request, HttpServletResponse response) {
+            HttpServletRequest request) {
         this.access = access;
         this.identity = identity;
         this.db = db;
         this.sms = sms;
         this.request = request;
-        this.response = response;
     }
 
-    record Binding(long card, String masked, String ref, String handset, int revision) {}
+    record Binding(long card, String masked, String ref, int revision) {}
     private static final RowMapper<Binding> BINDING = (rs, n) -> new Binding(rs.getLong("card_id"),
-            rs.getString("masked_phone"), rs.getString("binding_ref"), rs.getString("handset_key"),
-            rs.getInt("revision"));
+            rs.getString("masked_phone"), rs.getString("binding_ref"), rs.getInt("revision"));
     private static final String LOOKUP = """
-            SELECT p.*, COALESCE(c.revision,0) AS revision FROM demo_phone p
+            SELECT p.card_id, p.masked_phone, p.binding_ref, COALESCE(c.revision,0) AS revision
+            FROM demo_phone p
             LEFT JOIN card_security c ON c.card_id=p.card_id
             """;
 
@@ -62,30 +57,13 @@ final class PatientPhone {
         return db.query(LOOKUP + "WHERE p.card_id=?", BINDING, card).stream().findFirst().orElse(null);
     }
 
-    boolean trusted(Binding b) {
-        if (request.getCookies() != null)
-            for (Cookie cookie : request.getCookies())
-                if (("dr_phone_" + b.ref()).equals(cookie.getName())
-                        && b.handset().equals(digest(cookie.getValue()))) return true;
-        return false;
-    }
-
-    Binding handset(String key) {
-        Binding b = db.query(LOOKUP + "WHERE p.phone_key=?", BINDING, key).stream().findFirst().orElse(null);
-        if (b == null || !trusted(b))
-            throw new Fault(403, "请核对手机号并使用绑定时的浏览器。如无法接收模拟验证码，请到服务窗口核验。");
-        return b;
-    }
-
-    private void cookie(String ref, String secret) {
-        response.addHeader("Set-Cookie", ResponseCookie.from("dr_phone_" + ref, secret)
-                .httpOnly(true).sameSite("Strict").secure(https()).path("/api/account/phone")
-                .maxAge(secret.isEmpty() ? Duration.ZERO : Duration.ofDays(90)).build().toString());
+    Binding forReset(String key) {
+        return db.query(LOOKUP + "WHERE p.phone_key=?", BINDING, key).stream().findFirst()
+                .orElseThrow(() -> new Fault(403, "请核对已绑定的模拟手机号。未绑定或已解绑，请到服务窗口核验。"));
     }
 
     void remove(Binding b) {
         db.update("DELETE FROM demo_phone WHERE card_id=?", b.card());
-        cookie(b.ref(), "");
     }
 
     // Registering a card and binding a number succeed or roll back together.
@@ -99,18 +77,17 @@ final class PatientPhone {
 
     Binding store(long card, String number, String key, Binding prior) {
         String masked = number.substring(0, 3) + "****" + number.substring(7);
-        String ref = access.nonce(12), secret = access.nonce(32);
+        String ref = access.nonce(12);
         try {
             if (prior != null) db.update("DELETE FROM demo_phone WHERE card_id=?", card);
+            // Existing MySQL installations require this retired, non-null column to remain present.
             db.update("""
                     INSERT INTO demo_phone(card_id,phone_key,masked_phone,binding_ref,handset_key)
-                    VALUES(?,?,?,?,?)
-                    """, card, key, masked, ref, digest(secret));
+                    VALUES(?,?,?,?,'')
+                    """, card, key, masked, ref);
         } catch (DuplicateKeyException conflict) {
             throw new Fault(409, "此号码不可绑定，请核对或更换模拟号码");
         }
-        if (prior != null) cookie(prior.ref(), "");
-        cookie(ref, secret);
         return current(card);
     }
 }

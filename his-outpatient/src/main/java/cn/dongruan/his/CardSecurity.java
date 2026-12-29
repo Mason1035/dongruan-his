@@ -5,7 +5,7 @@ import static cn.dongruan.his.RegistrationService.PASSWORDS;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/** Call in the caller's transaction. All password and handset changes lock the card in the same order. */
+/** Call in the caller's transaction. All password and phone binding changes lock the card in the same order. */
 @Service
 final class CardSecurity {
     private final JdbcTemplate db;

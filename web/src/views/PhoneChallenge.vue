@@ -16,9 +16,16 @@ const mobile = ref(''),
   busy = ref(false),
   error = ref(''),
   cooldown = ref(0),
-  touched = ref(false)
+  touched = ref(false),
+  editing = ref(false)
 const optional = props.purpose === 'register'
 const valid = computed(() => /^1[3-9][0-9]{9}$/.test(mobile.value))
+// Only the active editor shows the entered number. Submit the original digits, never the mask.
+const masked = computed(() => valid.value && !editing.value)
+const displayNumber = computed(() => masked.value
+  ? mobile.value.slice(0, 3) + '****' + mobile.value.slice(-4)
+  : mobile.value,
+)
 const invalid = computed(() =>
   !valid.value && (touched.value || mobile.value.length >= 11) && (!optional || !!mobile.value),
 )
@@ -43,6 +50,8 @@ onBeforeUnmount(() => {
   clearInterval(timer)
 })
 watch(mobile, () => {
+  clearInterval(timer)
+  cooldown.value = 0
   message.value = undefined
   error.value = code.value = ''
   emit('clear')
@@ -94,13 +103,15 @@ defineExpose({ credentials })
       <input
         :id="purpose + '-mobile'"
         ref="number"
-        v-model="mobile"
+        :value="displayNumber"
+        @input="mobile = ($event.target as HTMLInputElement).value"
+        @focus="editing = true"
         type="tel"
         inputmode="numeric"
-        pattern="1[3-9][0-9]{9}"
+        :pattern="masked ? undefined : '1[3-9][0-9]{9}'"
         :aria-invalid="invalid"
         :aria-describedby="purpose + '-tip'"
-        @blur="touched = true"
+        @blur="editing = false; touched = true"
         title="请输入 11 位模拟手机号"
         :required="!optional"
         autocomplete="off"
@@ -116,8 +127,8 @@ defineExpose({ credentials })
         <span>模拟验证码 <b>{{ message.demoCode }}</b></span>
         <span>2 分钟内有效</span>
       </template>
-      <template v-else-if="optional">仅用于找回密码。本浏览器模拟接收验证码，不发送短信。请勿在公用设备绑定。</template>
-      <template v-else>验证码在本页显示，不发送真实短信。请使用虚构号码。</template>
+      <template v-else-if="optional">仅用虚构号码。任何设备都能用该号码获取模拟验证码并重置密码。</template>
+      <template v-else>验证码在本页显示，不发送短信，也不能用于登录。</template>
     </p>
     <p v-if="invalid" class="phone-error" role="alert">请输入 11 位中国大陆手机号，以 13 至 19 开头。</p>
     <p v-else-if="error" class="phone-error" role="alert">{{ error }}</p>
@@ -171,6 +182,7 @@ defineExpose({ credentials })
 .phone-challenge input {
   padding: 0 12px;
   min-width: 0;
+  font-variant-numeric: tabular-nums;
   min-height: 45px;
   border: 1px solid var(--night-edge, #cedbe0);
   border-radius: 9px;
@@ -193,7 +205,11 @@ defineExpose({ credentials })
   gap: 0 12px;
 }
 .phone-tip span { white-space: nowrap; }
-.phone-send button:disabled { opacity: 1; background: var(--night-well, #f0f5f6); color: var(--mid); }
+.phone-send button:disabled {
+  opacity: 1;
+  background: var(--night-well, #f0f5f6);
+  color: var(--night-subtle, #475569);
+}
 .phone-tip b {
   font-variant-numeric: tabular-nums;
   color: var(--teal-dark);

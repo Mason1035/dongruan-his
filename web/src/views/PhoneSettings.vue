@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { api } from '../api'
 import PhoneChallenge from './PhoneChallenge.vue'
 
-type Status = { masked: string; binding: string; trusted: boolean }
+type Status = { masked: string; binding: string }
 const status = ref<Status>(),
   mode = ref<'bind' | 'unbind'>(),
   password = ref(''),
@@ -39,7 +39,7 @@ async function save() {
       confirmed: confirmed.value,
     })
     edit()
-    notice.value = unlink ? '已解绑，请继续使用就诊卡登录。' : '已绑定，可在本浏览器使用「忘记密码」重置密码。'
+    notice.value = unlink ? '已解绑，请继续使用就诊卡登录。' : '已绑定，可在任意设备通过「忘记密码」重置密码。'
   } catch (e) {
     error.value = (e as Error).message
   } finally {
@@ -59,16 +59,8 @@ async function save() {
         <button v-if="status.masked" type="button" class="link danger" @click="edit('unbind')">解绑</button>
       </div>
     </div>
-    <p>仅用于找回密码，不能用验证码登录。请绑定虚构号码，不会发送真实短信。</p>
-    <p v-if="status">
-      {{
-        status.trusted
-          ? '本浏览器可接收模拟验证码，绑定凭证有效期 90 天。请勿在公用设备绑定。'
-          : status.masked
-            ? '本浏览器无法接收模拟验证码。重新绑定后，原浏览器将失效。'
-            : '仅当前浏览器可接收模拟验证码。换设备或清除浏览器数据后需重新绑定。'
-      }}
-    </p>
+    <p>手机号仅用于找回密码，不能用验证码登录。换设备后仍可找回。</p>
+    <p>教学模拟不发送短信，知道号码的人就能获取模拟验证码。请只绑定虚构号码。</p>
     <form v-if="mode" @submit.prevent="save">
       <PhoneChallenge
         v-if="mode === 'bind'"
@@ -91,7 +83,7 @@ async function save() {
       </label>
       <label class="phone-consent">
         <input type="checkbox" required v-model="confirmed" :disabled="busy" />
-        {{ mode === 'bind' ? '确认将本人就诊卡绑定到此浏览器和号码。' : '确认解除本人的模拟手机号绑定。' }}
+        {{ mode === 'bind' ? '确认将此模拟手机号绑定到本人就诊卡。' : '确认解除本人的模拟手机号绑定。' }}
         其他登录会话将退出。
       </label>
       <div class="row">
