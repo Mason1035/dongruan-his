@@ -14,6 +14,8 @@
 
 从患者手机挂号到药房发药，跟着**同一张就诊单**看清一次门诊怎样跨岗位流转。患者在手机上查看下一步，护士和医生在工作台接力，检查、检验、收费与药房各自处理经授权的业务。管理人员可以回查每一步的状态、费用和经办记录。
 
+**Android 患者端 1.0.0**　[下载 APK](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.0/dongruan-patient-1.0.0.apk) · [独立源码包](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.0/dongruan-patient-1.0.0-source.zip) · [安装与构建说明](android-patient/README.md)　支持 Android 8.0 及以上版本，仅供患者使用。
+
 [下载 4.0.0 历史演示版](https://github.com/Mason1035/dongruan-his/releases/download/v4.0.0/dongruan-his-4.0.0.zip) · [五分钟演示](答辩演示卡.md) · [项目合订本](docs/东软云医疗实训文档合订本.pdf) · [需求矩阵](docs/需求追踪矩阵.xlsx) · [部署指南](deploy/README.md) · [域名与 IP 双入口](deploy/HTTPS.md) · [源码导航](#工程和教学约束)
 
 > 本项目用于课程实训。患者、医护身份和诊疗记录均为模拟数据，缴费、退款及发药只在演示系统内生效。请勿接入真实患者信息，或用于临床诊疗和实际结算。
@@ -113,6 +115,7 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 | [his-drugstore](his-drugstore/README.md) | 多批次库存、处方预留、近效期先出、发退药及批次流水 |
 | [his-outpatient](his-outpatient/README.md) | Spring Boot 3.5.14 启动、三端鉴权、预约与报到、门诊状态、模拟支付、运营、助手和集成测试 |
 | [web](web/README.md) | Vue 3、TypeScript、Vite、Pinia、Vue Router、Element Plus、Axios、Three.js 院内导览与二维降级 |
+| [android-patient](android-patient/README.md) | 患者专用 Android 应用、权限与文件保存、构建和测试。独立页面入口见 [web/patient-app](web/patient-app/) |
 | [deploy](deploy/README.md) | 单机 MySQL 8、systemd 与 Nginx 模板，建库、升级及只读检查脚本 |
 | [scripts](scripts/README.md) | 从源码构建 JAR，或在 macOS 和 Windows 启动本机演示 |
 | [e2e](e2e/README.md) | 用独立样例库验证多岗位流程、移动端和异常场景 |
