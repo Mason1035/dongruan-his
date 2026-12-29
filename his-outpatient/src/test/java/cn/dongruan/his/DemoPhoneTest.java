@@ -77,6 +77,83 @@ class DemoPhoneTest extends ClinicSupport {
     }
 
     @Test
+    void patientCanUseAllThreeAccountsButNeverTheSmsCode() throws Exception {
+        var owner = new Browser();
+        String id = "51999920000229001X", number = "13100002031";
+        int age = java.time.Period.between(java.time.LocalDate.of(2000, 2, 29), today).getYears();
+        long card = post("", "/account/register", Map.of("idNumber", id, "name", "模拟测试", "age", age,
+                "gender", "男", "password", PASSWORD, "confirmed", true)).path("card").asLong();
+        owner.signIn(card);
+        owner.call(URL + "/bind", bind(number, owner.code(number, "bind"), PASSWORD, ""), 200);
+        var smsCode = owner.code(number, "reset").path("demoCode").asText();
+        for (String input : new String[] {id, "  " + id.toLowerCase() + "  ", number, Long.toString(card)}) {
+            var next = new Browser("::1");
+            next.call("/login", Map.of("account", input, "password", smsCode), 401);
+            next.call("/board", null, 401);
+            var result = next.call("/login", Map.of("account", input, "password", PASSWORD), 200);
+            assertThat(result.at("/actor/account").asText()).isEqualTo(Long.toString(card));
+            assertThat(result.at("/actor/role").asText()).isEqualTo("PATIENT");
+            assertThat(result.toString()).doesNotContain(number, id, PASSWORD);
+            assertThat(next.call("/board", null, 200).at("/profile/id").asLong()).isEqualTo(card);
+        }
+        for (String wrong : new String[] {"13100002032", id.substring(0, 17) + "1", id, number}) {
+            mvc.perform(request(HttpMethod.POST, "/api/login").header("X-Portal", "patient")
+                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(
+                    Map.of("account", wrong, "password", "Never-The-Password-26"))))
+                    .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.msg").value("账号或密码不正确"))
+                    .andExpect(header().doesNotExist("Set-Cookie"));
+        }
+        for (String portal : new String[] {"admin", "workbench"}) {
+            for (String input : new String[] {number, id}) {
+                mvc.perform(request(HttpMethod.POST, "/api/login").header("X-Portal", portal)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(
+                                Map.of("account", input, "password", PASSWORD))))
+                        .andExpect(status().is4xxClientError()).andExpect(header().doesNotExist("Set-Cookie"));
+            }
+        }
+        assertThat(db.queryForList("SELECT account_no FROM login_session WHERE owner_id=?", String.class, card))
+                .isNotEmpty().containsOnly(Long.toString(card));
+        assertThat(db.queryForList("SELECT actor, action_name FROM identity_event").toString()).doesNotContain(number, id);
+        assertThat(new cn.dongruan.his.common.Domain.Login(number, PASSWORD).toString()).doesNotContain(number, PASSWORD);
+    }
+
+    @Test
+    void changingOrRemovingTheNumberChangesWhichAccountsCanSignIn() throws Exception {
+        var owner = new Browser("::1");
+        String first = "13500002112", second = "13500002113";
+        owner.register();
+        var link = owner.call(URL + "/bind", bind(first, owner.code(first, "bind"), PASSWORD, ""), 200);
+        var another = new Browser();
+        another.call("/login", Map.of("account", first, "password", PASSWORD), 200);
+        var changed = owner.call(URL + "/bind", bind(second, owner.code(second, "bind"), PASSWORD,
+                link.path("binding").asText()), 200);
+        another.call("/board", null, 401);
+        another.call("/login", Map.of("account", first, "password", PASSWORD), 401);
+        another.call("/login", Map.of("account", second, "password", PASSWORD), 200);
+        owner.call(URL + "/unbind", Map.of("password", PASSWORD, "binding", changed.path("binding").asText(),
+                "confirmed", true), 200);
+        another.call("/board", null, 401);
+        another.call("/login", Map.of("account", second, "password", PASSWORD), 401);
+        another.signIn(owner.card);
+    }
+
+    @Test
+    void patientLoginLimitIsSharedAcrossCardPhoneAndIdentityNumber() throws Exception {
+        String id = testIdentity(22, "男"), number = "13600002112";
+        var owner = new Browser("::1");
+        long card = post("", "/account/register", Map.of("idNumber", id, "name", "限流实训", "age", 22,
+                "gender", "男", "password", PASSWORD, "confirmed", true)).path("card").asLong();
+        owner.signIn(card);
+        owner.call(URL + "/bind", bind(number, owner.code(number, "bind"), PASSWORD, ""), 200);
+        String[] inputs = {id, number, Long.toString(card)};
+        var device = new Browser();
+        for (int i = 0; i < 16; i++)
+            device.call("/login", Map.of("account", inputs[i % inputs.length], "password", "Not-Matching-42"), 401);
+        for (String input : inputs)
+            device.call("/login", Map.of("account", input, "password", PASSWORD), 429);
+    }
+
+    @Test
     void enrollmentNeedsPasswordAndCurrentSessionAndUnbindingRevokesReset() throws Exception {
         String mobile = "13900001121";
         var owner = new Browser();

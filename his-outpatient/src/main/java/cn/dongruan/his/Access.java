@@ -18,6 +18,7 @@ import org.springframework.scheduling.annotation.*;
 @EnableScheduling
 public class Access {
     @Autowired IdentityDirectory identities;
+    @Autowired PatientIdentity patientIdentity;
     @Autowired HttpServletResponse response;
     public record Signed(String token, Actor actor) {}
 
@@ -154,16 +155,30 @@ public class Access {
         });
     }
 
+    private static final Set<String> LOCAL = Set.of("127.0.0.1", "::1", "[::1]", "0:0:0:0:0:0:0:1", "localhost");
+
+    boolean privateChannel(HttpServletRequest req) {
+        boolean local = LOCAL.contains(req.getRemoteAddr());
+        if (demo) return local && LOCAL.contains(req.getServerName());
+        return req.isSecure() || (local && "https".equals(req.getHeader("X-Forwarded-Proto")));
+    }
+
     public Signed login(Login l, HttpServletRequest req) {
-        String account = required(l.account(), 24, "工号或就诊卡号").toUpperCase(Locale.ROOT);
-        if (account.equals("ADMIN"))
-            account = "ROOT";
         limit("login:" + req.getRemoteAddr(), 100);
-        limit("account:" + account, 16);
-        Actor actor = identities.authenticate(account, required(l.password(), 72, "密码"));
+        String input = required(l.account(), 24, "登录账号").toUpperCase(Locale.ROOT);
+        String secret = required(l.password(), 72, "密码");
+        String portal = portal(req);
+        boolean allowAliases = (portal.isEmpty() || portal.equals("patient")) && privateChannel(req)
+                && !"cross-site".equals(req.getHeader("Sec-Fetch-Site"));
+        String account = input.equals("ADMIN") ? "ROOT" : patientIdentity.loginAccount(input, allowAliases, demo || sample);
+        // All aliases use the same failure limit. No raw identifiers in attempt keys or session records.
+        String bucket = "account:" + LoginSessions.digest(account == null ? input : account);
+        limit(bucket, 16);
+        Actor actor = identities.authenticate(account, secret);
         if (actor != null) {
-            attempts.remove("account:" + account);
-            return grant(actor, req);
+            Signed signed = grant(actor, req);
+            attempts.remove(bucket);
+            return signed;
         }
         identities.log("未认证", "登录失败");
         throw new Fault(401, "账号或密码不正确");

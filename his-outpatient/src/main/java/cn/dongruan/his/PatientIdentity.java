@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 @Service
 final class PatientIdentity {
     private static final Pattern FORMAT = Pattern.compile("[0-9]{17}[0-9X]");
+    private static final Pattern MOBILE = Pattern.compile("1[3-9][0-9]{9}");
     private static final Pattern ADDRESS = Pattern.compile("(1[1-5]|2[1-3]|3[1-7]|4[1-6]|5[0-4]|6[1-5]|71|8[12])[0-9]{4}");
     private static final int[] WEIGHTS = {7,9,10,5,8,4,2,1,6,3,7,9,10,5,8,4,2};
     private static final String CHECK = "10X98765432";
@@ -86,10 +87,29 @@ final class PatientIdentity {
     }
 
     String mobileKey(String mobile) {
-        if (mobile == null || !mobile.matches("1[3-9][0-9]{9}"))
+        if (mobile == null || !MOBILE.matcher(mobile).matches())
             throw new Fault(400, "请输入 11 位中国大陆手机号，以 13 至 19 开头");
         // A different input namespace from identity numbers. Persistent across restarts.
         return keyedDigest("phone-reset:v1:" + mobile);
+    }
+
+    // Only an existing, validated enrollment can match. Never infer a card from age, name or a masked number.
+    String loginAccount(String input, boolean privateChannel, boolean phoneEnabled) {
+        if (FORMAT.matcher(input).matches()) {
+            if (!privateChannel || !ready()) return null;
+            return db.query("SELECT card_id FROM patient_identity WHERE identity_digest=?",
+                    rs -> rs.next() ? Long.toString(rs.getLong(1)) : null, keyedDigest(input));
+        }
+        if (!MOBILE.matcher(input).matches() || !privateChannel || !phoneEnabled || !ready()) return input;
+
+        // Hold the binding until the session is saved. An unbind/rebind must also revoke a concurrent login.
+        Long owner = db.query("SELECT card_id FROM demo_phone WHERE phone_key=? FOR UPDATE",
+                rs -> rs.next() ? rs.getLong(1) : null, mobileKey(input));
+        if (owner == null) return input; // Old card numbers can themselves be 11 digits.
+        long numeric = Long.parseLong(input);
+        if (numeric != owner && db.queryForObject("SELECT COUNT(*) FROM patient WHERE id=?", Integer.class, numeric) != 0)
+            return null; // Never choose between two patients on the basis of their passwords.
+        return Long.toString(owner);
     }
 
     private String keyedDigest(String checked) {

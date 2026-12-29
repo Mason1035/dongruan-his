@@ -74,14 +74,21 @@ public class IdentityDirectory {
                 no, name, role.name(), unit, doctor, PASSWORDS.encode(secret));
     }
 
+    // Unknown numbers must still incur the same password check as an incorrect patient password.
+    private static final String NO_PATIENT = PASSWORDS.encode(UUID.randomUUID().toString());
+
     Actor authenticate(String account, String secret) {
         if (secret.getBytes(StandardCharsets.UTF_8).length > 72)
             return null;
+        if (account == null) {
+            PASSWORDS.matches(secret, NO_PATIENT);
+            return null;
+        }
         if (account.matches("[1-9][0-9]{0,15}")) {
             long card = Long.parseLong(account);
             int revision = version(card);
             Patient p = patients.patient(card);
-            if (p != null && PASSWORDS.matches(secret, p.pinDigest))
+            if (PASSWORDS.matches(secret, p == null ? NO_PATIENT : p.pinDigest) && p != null)
                 return patient(card, p, revision);
             return null;
         }

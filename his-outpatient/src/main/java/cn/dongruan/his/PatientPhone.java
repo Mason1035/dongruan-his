@@ -2,7 +2,6 @@ package cn.dongruan.his;
 
 import static cn.dongruan.his.common.Domain.*;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.Set;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -11,7 +10,6 @@ import org.springframework.stereotype.Service;
 /** Teaching-only phone lookup. Reset challenges follow the active binding and card revision across devices. */
 @Service
 final class PatientPhone {
-    private static final Set<String> LOCAL = Set.of("127.0.0.1", "::1", "[::1]", "0:0:0:0:0:0:0:1", "localhost");
     private final Access access;
     private final PatientIdentity identity;
     private final JdbcTemplate db;
@@ -36,15 +34,8 @@ final class PatientPhone {
             LEFT JOIN card_security c ON c.card_id=p.card_id
             """;
 
-    private boolean https() {
-        return request.isSecure() || (LOCAL.contains(request.getRemoteAddr())
-                && "https".equals(request.getHeader("X-Forwarded-Proto")));
-    }
-
     boolean available() {
-        if (!identity.ready()) return false;
-        if (access.demo) return LOCAL.contains(request.getRemoteAddr()) && LOCAL.contains(request.getServerName());
-        return access.sample && https();
+        return identity.ready() && (access.demo || access.sample) && access.privateChannel(request);
     }
 
     void requirePortal() {

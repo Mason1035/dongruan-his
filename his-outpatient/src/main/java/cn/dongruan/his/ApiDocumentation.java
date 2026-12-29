@@ -50,6 +50,8 @@ class ApiDocumentation {
                         ? "药库"
                         : "门诊服务";
                 op.setTags(List.of(area));
+                if (path.equals("/api/login"))
+                    op.setDescription("患者可用就诊卡号、建卡时登记的身份证号或已绑定手机号和原密码登录。验证码不能登录。医护与管理入口沿用工号。");
                 boolean phone = path.startsWith("/api/account/phone");
                 if (!guest || phone || path.equals("/api/login") || path.equals("/api/appointments/week")) {
                     var entry = new StringSchema();

@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.*;
 import java.util.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @RestController
@@ -52,6 +53,8 @@ public class Portal {
     }
 
     @PostMapping("/login")
+    // Serialize phone changes with login, while keeping rejected attempts in the audit trail.
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = Fault.class)
     RestBean<Object> login(@RequestBody Login login) {
         return ok(access.login(login, request));
     }

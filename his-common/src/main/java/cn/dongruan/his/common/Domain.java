@@ -171,7 +171,9 @@ public final class Domain {
 
     public record StockChange(int delta, String reason, String requestKey, String batchCode, LocalDate expirationDate) {}
 
-    public record Login(String account, String password) {}
+    public record Login(String account, String password) {
+        @Override public String toString() { return "Login[redacted]"; }
+    }
 
     public record Question(String question, boolean useModel, boolean healthConsent) {
         @Override public String toString() { return "Question[redacted]"; }
