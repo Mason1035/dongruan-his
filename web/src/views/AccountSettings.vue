@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import ThemeToggle from './ThemeToggle.vue' 
+import ThemeToggle from './ThemeToggle.vue'
 import { ref, onMounted } from 'vue'
 import { useHis } from '../store'
 import { api } from '../api'
 import { problem, roles, success, confirm } from '../utils'
-import { ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
 import PhoneSettings from './PhoneSettings.vue'
 const props = defineProps<{ allow?:()=>Promise<boolean> }>()
@@ -46,35 +45,13 @@ async function run(fn: () => Promise<void>) {
 }
 function change() {
   run(async () => {
-    const result = await api<{ code?: string }>('/account/password', {
+    await api('/account/password', {
       original: original.value,
       password: password.value,
     })
     original.value = password.value = ''
-    if (patient && result.code) {
-      h.busy = true
-      try {
-        await ElMessageBox.alert(
-          '请单独保存更新后的恢复码 ' +
-            result.code +
-            ' 。原恢复码和家庭授权已失效。' +
-            (h.hello?.demo ? '模拟手机号绑定已解除。' : ''),
-          '密码已修改',
-          {
-            confirmButtonText: '已保存，重新登录',
-            showClose: false,
-            closeOnClickModal: false,
-            closeOnPressEscape: false,
-          },
-        )
-      } finally {
-        h.busy = false
-        await h.logout()
-      }
-    } else {
-      success('密码已更改，请重新登录')
-      await h.logout()
-    }
+    success('密码已更改，请重新登录')
+    await h.logout()
   })
 }
 function select(card: number) {
@@ -156,12 +133,11 @@ function revoke(id: number, trustee = false) {
     </template>
     <template v-if="!patient || own">
       <h3>账号安全</h3>
-      <PhoneSettings v-if="patient && own && h.hello?.demo" />
+      <PhoneSettings v-if="patient && own && h.hello?.phoneRecovery" />
       <button v-if="!changing" class="link" @click="changing = true">修改登录密码</button>
       <form v-else class="secrets" @submit.prevent="change">
         <p>
-          保存后需重新登录。{{ patient ? '将撤回家庭授权并生成新的恢复码。' : ''
-          }}{{ patient && h.hello?.demo ? '同时会解除模拟手机号绑定。' : '' }}
+          保存后需重新登录。{{ patient ? '原家庭授权将失效，已绑定的手机号仍可用于找回密码。' : '' }}
         </p>
         <input
           required

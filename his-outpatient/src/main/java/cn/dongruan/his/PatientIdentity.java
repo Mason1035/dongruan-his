@@ -78,6 +78,21 @@ final class PatientIdentity {
 
     String fingerprint(String number, Integer age, String gender) {
         String checked = validate(number, age, gender, LocalDate.now(ZoneId.of("Asia/Shanghai")));
+        return keyedDigest(checked);
+    }
+
+    boolean ready() {
+        return key != null;
+    }
+
+    String mobileKey(String mobile) {
+        if (mobile == null || !mobile.matches("1[3-9][0-9]{9}"))
+            throw new Fault(400, "请输入 11 位中国大陆手机号，以 13 至 19 开头");
+        // A different input namespace from identity numbers. Persistent across restarts.
+        return keyedDigest("phone-reset:v1:" + mobile);
+    }
+
+    private String keyedDigest(String checked) {
         if (key == null) throw new Fault(503, "建卡身份保护未就绪，请联系管理员");
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

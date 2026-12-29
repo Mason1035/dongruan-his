@@ -17,6 +17,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 @RequestMapping("/api/account")
 public class AccountController {
     private final Access access;
+    private final CardSecurity security;
+    private final PatientPhone phones;
     private final PatientIdentity identity;
     private final LoginSessions sessions;
     private final PatientMapper patients;
@@ -29,7 +31,10 @@ public class AccountController {
 
     AccountController(Access access, PatientMapper patients, IdentityDirectory directory,
             HttpServletRequest request, PaymentService payments, JdbcTemplate db,
-            SubmissionMapper submissions, LoginSessions sessions, PatientIdentity identity) {
+            SubmissionMapper submissions, LoginSessions sessions, PatientIdentity identity,
+            CardSecurity security, PatientPhone phones) {
+        this.security = security;
+        this.phones = phones;
         this.identity = identity;
         this.sessions = sessions;
         this.access = access;
@@ -43,13 +48,17 @@ public class AccountController {
 
     public record SignUp(String name, String gender, Integer age, String password, boolean confirmed,
             @com.fasterxml.jackson.annotation.JsonProperty(access=com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
-            String idNumber) {
+            String idNumber, String mobile, String challenge, String code) {
         @Override public String toString() { return "SignUp[redacted]"; }
     }
-    public record Recover(long card, String code, String password) {}
-    public record ChangeSecret(String original, String password) {}
+    public record ChangeSecret(String original, String password) {
+        @Override public String toString() { return "ChangeSecret[redacted]"; }
+    }
     public record Link(String code) {}
-    public record Reissue(long card, String name, String reason, boolean confirmed, String requestKey) {}
+    public record Reissue(long card, String name, String reason, boolean confirmed, String requestKey,
+            String password) {
+        @Override public String toString() { return "Reissue[redacted]"; }
+    }
     public record Member(long card) {}
     public record Card(long id, String name) {}
     private record Invitation(long member, Instant expires, int revision) {}
@@ -81,27 +90,10 @@ public class AccountController {
         identity.available(digest);
         patients.addPatient(p);
         identity.bind(p.id, digest);
-        directory.log("就诊卡 " + p.id, "自助建卡 · 模拟身份确认");
-        // A newly allocated card cannot have a secret or delegated access yet.
-        // Insert directly so concurrent signups never update the same missing-key gap in InnoDB.
-        String code = access.nonce(18);
-        db.update(
-                "INSERT INTO card_security(card_id,recovery_hash) VALUES(?,?)", p.id, PASSWORDS.encode(code));
-        return ok(Map.of("card", p.id, "code", code));
-    }
-
-    private RestBean<Object> rotate(long card) {
-        String code = access.nonce(18);
-        String digest = PASSWORDS.encode(code);
-        if (db.update("UPDATE card_security SET recovery_hash=?, revision=revision+1 WHERE card_id=?", digest,
-                    card)
-                == 0)
-            db.update("INSERT INTO card_security(card_id,recovery_hash) VALUES(?,?)", card, digest);
-        db.update("DELETE FROM demo_phone WHERE card_id=?", card);
-        db.update("DELETE FROM family_grant WHERE member_id=? OR owner_id=?", card, card);
-        access.revokeDelegation(0, card);
-        access.revokeDelegation(card, 0);
-        return ok(Map.of("card", card, "code", code));
+        security.initialize(p.id);
+        String masked = phones.enroll(p.id, form.mobile(), form.challenge(), form.code());
+        directory.log("就诊卡 " + p.id, masked.isEmpty() ? "自助建卡 · 模拟身份确认" : "自助建卡 · 绑定找回密码手机号");
+        return ok(masked.isEmpty() ? Map.of("card", p.id) : Map.of("card", p.id, "masked", masked));
     }
 
     // Reissue credentials in person. The immutable clinical identifier and all past records stay put.
@@ -114,36 +106,17 @@ public class AccountController {
         String name = required(form.name(), 30, "姓名");
         String reason = required(form.reason(), 20, "补发原因");
         check(form.card() > 0 && form.confirmed()
-                        && Set.of("恢复码遗失", "凭据疑似泄露", "窗口补卡").contains(reason),
+                        && Set.of("无法使用绑定手机号", "凭据疑似泄露", "窗口补卡").contains(reason),
                 "请当面核对就诊人和补发原因");
         submissions.gate();
         submissions.claim(required(form.requestKey(), 80, "请求编号"));
-        db.queryForList(
-                "SELECT revision FROM card_security WHERE card_id=? FOR UPDATE", Integer.class, form.card());
-        var names = db.queryForList(
-                "SELECT real_name FROM patient WHERE id=? FOR UPDATE", String.class, form.card());
-        check(names.size() == 1 && name.equals(names.get(0)), "姓名与卡号不匹配，请重新核对");
-        // Only the recovery path can set the next login password. The operator never knows it.
-        check(db.update("UPDATE patient SET pin_digest=? WHERE id=?", PASSWORDS.encode(access.nonce(32)),
-                      form.card())
-                        == 1,
-                "就诊卡已更新，请重新核对");
+        security.lock(form.card());
+        String actual = db.queryForObject("SELECT real_name FROM patient WHERE id=?", String.class, form.card());
+        check(name.equals(actual), "姓名与卡号不匹配，请重新核对");
+        security.reset(form.card(), form.password());
+        db.update("DELETE FROM demo_phone WHERE card_id=?", form.card());
         directory.log(a.signature(), "补发就诊凭据 · 卡号 " + form.card() + " · " + reason);
-        return rotate(form.card());
-    }
-
-    @PostMapping("/recover")
-    @Transactional
-    public RestBean<Object> recover(@RequestBody Recover form) {
-        access.limit("recover:" + request.getRemoteAddr(), 6);
-        var rows = db.queryForList("SELECT recovery_hash FROM card_security WHERE card_id=? FOR UPDATE",
-                String.class, form.card());
-        if (rows.isEmpty() || !PASSWORDS.matches(required(form.code(), 32, "恢复码"), rows.get(0)))
-            throw new Fault(403, "就诊卡或恢复码无效");
-        db.update("UPDATE patient SET pin_digest=? WHERE id=?", IdentityDirectory.password(form.password()),
-                form.card());
-        directory.log("就诊卡 " + form.card(), "重置密码并撤回授权");
-        return rotate(form.card());
+        return ok(Map.of("card", form.card()));
     }
 
     @PostMapping("/password")
@@ -154,8 +127,7 @@ public class AccountController {
         String currentHash = null;
         if (a.role() == PATIENT) {
             owner();
-            db.queryForList("SELECT revision FROM card_security WHERE card_id=? FOR UPDATE", Integer.class,
-                    a.patientId());
+            security.lock(a.patientId());
             currentHash = db.queryForObject(
                     "SELECT pin_digest FROM patient WHERE id=? FOR UPDATE", String.class, a.patientId());
         }
@@ -172,7 +144,8 @@ public class AccountController {
                           a.patientId(), currentHash)
                             == 1,
                     "卡片已变更");
-            return rotate(a.patientId());
+            security.rotate(a.patientId());
+            return ok(true);
         }
         check(db.update("UPDATE staff_account SET secret_hash=?,revision=revision+1 WHERE staff_no=? AND "
                         + "revision=?",

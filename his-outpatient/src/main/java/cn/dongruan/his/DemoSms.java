@@ -11,7 +11,7 @@ import java.util.UUID;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** A local-only exercise. Codes live briefly in memory, never in the audit trail or database. */
+/** No outbound SMS. Codes live briefly in memory, never in the audit trail or database. */
 @Component
 class DemoSms {
     static final int LIFETIME = 120, RESEND = 30, ATTEMPTS = 5;
@@ -19,7 +19,9 @@ class DemoSms {
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Pending> pending = new HashMap<>();
 
-    record Message(String challenge, String demoCode, int remainingSeconds, int resendSeconds) {}
+    record Message(String challenge, String demoCode, int remainingSeconds, int resendSeconds) {
+        @Override public String toString() { return "Message[redacted]"; }
+    }
     private record Pending(String challenge, String phoneKey, String digest, Instant sent, int attempts) {}
 
     DemoSms() {

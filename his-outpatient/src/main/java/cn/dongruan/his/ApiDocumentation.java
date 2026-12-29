@@ -28,7 +28,8 @@ class ApiDocumentation {
 
     @Bean
     OpenApiCustomizer portalRules() {
-        Set<String> open = Set.of("/api/hello", "/api/login", "/api/account/register", "/api/account/recover",
+        Set<String> open = Set.of("/api/hello", "/api/login", "/api/account/register",
+                "/api/account/phone/register-code", "/api/account/phone/reset-code", "/api/account/phone/reset-password",
                 "/api/appointments/week", "/api/screen", "/api/screen/events");
         return api -> {
             api.getPaths().remove("/api/demo/{role}");
@@ -49,15 +50,18 @@ class ApiDocumentation {
                         ? "药库"
                         : "门诊服务";
                 op.setTags(List.of(area));
-                if (!guest || path.equals("/api/login") || path.equals("/api/appointments/week")) {
+                boolean phone = path.startsWith("/api/account/phone");
+                if (!guest || phone || path.equals("/api/login") || path.equals("/api/appointments/week")) {
                     var entry = new StringSchema();
-                    entry.setEnum(List.of("patient", "workbench", "admin"));
+                    entry.setEnum(phone ? List.of("patient") : List.of("patient", "workbench", "admin"));
                     op.addParametersItem(new Parameter()
                                     .name("X-Portal")
                                     .in("header")
                                     .schema(entry)
-                                    .description("浏览器入口与工号必须匹配，医护为 workbench"));
-                    if (!path.equals("/api/login")) {
+                                    .required(phone)
+                                    .description(phone ? "模拟手机号仅对患者入口开放，验证码不可用于登录"
+                                                       : "浏览器入口与工号必须匹配，医护为 workbench"));
+                    if (!guest || path.equals("/api/appointments/week")) {
                         op.addParametersItem(new Parameter()
                                         .name("X-Session")
                                         .in("header")

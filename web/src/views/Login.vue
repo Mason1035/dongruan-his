@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import ThemeToggle from './ThemeToggle.vue' 
+import ThemeToggle from './ThemeToggle.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useHis } from '../store'
 import { readIdentity } from '../identity'
 import IdentityNumber from './IdentityNumber.vue'
-import { api, portal, signIn, token } from '../api'
+import { api, portal } from '../api'
 import PhoneChallenge from './PhoneChallenge.vue'
 import Register from './Register.vue'
 import PatientTextSize from './PatientTextSize.vue'
@@ -39,16 +39,7 @@ const entries = [
 const restored = ref(portal === 'patient' ? readGuestSlot() : undefined)
 const browsing = ref(restored.value?.stage === 'picker')
 const restoring = ref(restored.value?.stage === 'login')
-const recoveryHint = ref('')
-async function copyCode() {
-  if (!card.value) return
-  try {
-    await navigator.clipboard.writeText(card.value.code)
-    recoveryHint.value = '已复制恢复码，请保存到安全位置，勿转发。'
-  } catch {
-    recoveryHint.value = '浏览器无法自动复制，请长按或选中上方恢复码复制。'
-  }
-}
+const notice = ref('')
 function discardChoice() {
   restored.value = undefined
   choice.value = undefined
@@ -93,24 +84,20 @@ async function enterCard() {
 }
 const current = entries.find((i) => i.path === portal)
 const patient = portal === 'patient'
-const mode = ref<'login' | 'phone' | 'register' | 'recover'>('login')
+const mode = ref<'login' | 'register' | 'recover'>('login')
 const phone = ref<InstanceType<typeof PhoneChallenge>>()
 const form = ref({ name: '', idNumber: '', confirmed: false })
 const account = ref(''),
   password = ref(''),
-  code = ref(''),
+  repeated = ref(''),
   error = ref(''),
   pending = ref(false)
-const card = ref<{ card: number; code: string }>()
+type CardResult = { card: number; masked?: string }
+const card = ref<CardResult>()
 const title = computed(() =>
-  mode.value === 'login'
-    ? current?.title
-    : mode.value === 'phone'
-      ? '手机号登录'
-      : mode.value === 'register'
-        ? '自助建卡'
-        : '找回密码',
+  mode.value === 'login' ? current?.title : mode.value === 'register' ? '自助建卡' : '找回密码',
 )
+const canReset = computed(() => patient && h.hello?.phoneRecovery)
 onMounted(async () => {
   const slot = restored.value
   if (!slot || !restoring.value) return
@@ -131,13 +118,13 @@ onMounted(async () => {
   }
 })
 function change(m: typeof mode.value) {
-  recoveryHint.value = ''
+  notice.value = ''
   visiblePassword.value = false
   form.value = { name: '', idNumber: '', confirmed: false }
   mode.value = m
   error.value = ''
   password.value = ''
-  code.value = ''
+  repeated.value = ''
   card.value = undefined
 }
 async function submit() {
@@ -149,22 +136,28 @@ async function submit() {
       await prepareLanding()
       await h.login(account.value.trim(), password.value)
       openSelection()
-    } else if (mode.value === 'phone' && patient && h.hello?.demo) {
-      const credentials = phone.value!.credentials()
-      await prepareLanding()
-      const signed = await api<{ token: string }>('/account/phone/login', credentials)
-      if (token()) await h.logout()
-      else h.reset()
-      signIn(signed.token)
-      await h.refresh()
-      openSelection()
-    } else {
-      const id = mode.value === 'register' ? readIdentity(form.value.idNumber, h.today) : null
-      if (id && 'error' in id) throw new Error(id.error)
-      const body = id ? { ...form.value, ...id } : { card: Number(account.value), code: code.value }
-      card.value = await api('/account/' + mode.value, { ...body, password: password.value })
+    } else if (mode.value === 'register') {
+      const id = readIdentity(form.value.idNumber, h.today)
+      if ('error' in id) throw new Error(id.error)
+      const created = await api<CardResult>('/account/register', {
+        ...form.value, ...id, password: password.value, ...phone.value?.credentials(),
+      })
       form.value.idNumber = ''
-      account.value = String(card.value!.card)
+      account.value = String(created.card)
+      card.value = created
+    } else if (canReset.value && phone.value) {
+      const proof = phone.value.credentials()
+      if (password.value !== repeated.value) throw new Error('两次输入的新密码不一致，请重新核对')
+      const newPassword = password.value.trim()
+      if (newPassword.length < 10 || !/[0-9]/.test(newPassword) || !/[^0-9]/.test(newPassword)
+        || new TextEncoder().encode(newPassword).length > 72)
+        throw new Error('新密码至少 10 位，需含数字和其他字符，最长 72 字节')
+      const result = await api<CardResult>('/account/phone/reset-password', {
+        ...proof, password: password.value,
+      })
+      change('login')
+      account.value = String(result.card)
+      notice.value = '密码已重置，请用新密码登录。'
     }
   } catch (e) {
     error.value = (e as Error).message
@@ -207,15 +200,15 @@ async function submit() {
             mode === 'register'
               ? '仅用于课程演示，请填写虚构信息。'
               : mode === 'recover'
-                ? '请输入最近一次保存的恢复码。遗失时，请本人到服务窗口核验补发。' +
-                  (h.hello?.demo ? '重置后将解除模拟手机号绑定和家庭授权。' : '')
-                : mode === 'phone'
-                  ? '仅支持已绑定的浏览器。首次使用请先用就诊卡登录，在「我的」中绑定模拟手机号。'
-                  : patient
-                    ? '使用就诊卡登录，新用户可自助建卡。'
-                    : '请使用本人' + current.name + '登录'
+                ? canReset
+                  ? '请在绑定时的浏览器验证手机号，再设置新密码。'
+                  : '当前环境无法使用模拟手机号，请本人到服务窗口核验后重置密码。'
+                : patient
+                  ? '使用就诊卡登录，新用户可自助建卡。'
+                  : '请使用本人' + current.name + '登录'
           }}
         </p>
+        <div v-if="notice" class="reset-success" role="status"><I name="CheckCircle2" />{{ notice }}</div>
         <button
           v-if="patient && mode === 'login' && !choice && !restoring"
           type="button"
@@ -232,20 +225,13 @@ async function submit() {
           }}<br />登录后继续确认预约，当前未占号。
           <button type="button" class="link" @click="discardChoice">取消选择</button>
         </div>
-        <PhoneChallenge
-          v-if="mode === 'phone'"
-          ref="phone"
-          purpose="login"
-          :disabled="pending"
-          @clear="error = ''"
-        />
-        <template v-else-if="mode === 'register'">
+        <template v-if="mode === 'register'">
           <label
             >就诊人姓名<input v-model.trim="form.name" required maxlength="30" placeholder="填写模拟姓名"
           /></label>
           <IdentityNumber v-model="form.idNumber" @update:model-value="error = ''" />
         </template>
-        <label v-else
+        <label v-else-if="mode === 'login'"
           >{{ current.name
           }}<input
             v-model="account"
@@ -255,86 +241,105 @@ async function submit() {
             maxlength="24"
             :placeholder="'请输入' + current.name"
         /></label>
-        <label v-if="mode === 'recover'"
-          >恢复码<input v-model.trim="code" required autocomplete="off" placeholder="请输入一次性恢复码"
-        /></label>
-        <label v-if="mode !== 'phone'" for="entry-password" class="secret-label">{{
-          mode === 'login' ? '密码' : '设置密码'
-        }}</label>
-        <div v-if="mode !== 'phone'" class="entry-password">
-          <input
-            id="entry-password"
-            v-model="password"
-            required
-            :type="visiblePassword ? 'text' : 'password'"
-            autocapitalize="off"
-            spellcheck="false"
-            :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
-            maxlength="72"
-            :placeholder="
-              mode === 'login'
-                ? patient
-                  ? '密码或窗口取卡码'
-                  : '请输入密码'
-                : '至少 10 位，含数字及其他字符'
-            "
-          />
-          <button
-            type="button"
-            @click="visiblePassword = !visiblePassword"
-            aria-controls="entry-password"
-            :aria-label="visiblePassword ? '隐藏密码' : '显示密码'"
+        <PhoneChallenge
+          v-if="canReset && mode !== 'login'"
+          :key="mode"
+          ref="phone"
+          :purpose="mode === 'register' ? 'register' : 'reset'"
+          :disabled="pending"
+          @clear="error = ''"
+        />
+        <template v-if="mode !== 'recover' || canReset">
+          <label for="entry-password" class="secret-label">{{
+            mode === 'login' ? '密码' : mode === 'recover' ? '新密码' : '设置密码'
+          }}</label>
+          <div class="entry-password">
+            <input
+              id="entry-password"
+              v-model="password"
+              required
+              :type="visiblePassword ? 'text' : 'password'"
+              autocapitalize="off"
+              spellcheck="false"
+              :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
+              maxlength="72"
+              :minlength="mode === 'login' ? undefined : 10"
+              :placeholder="
+                mode === 'login'
+                  ? patient
+                    ? '密码或窗口取卡码'
+                    : '请输入密码'
+                  : '至少 10 位，含数字及其他字符'
+              "
+            />
+            <button
+              type="button"
+              @click="visiblePassword = !visiblePassword"
+              aria-controls="entry-password"
+              :aria-label="visiblePassword ? '隐藏密码' : '显示密码'"
+            >
+              {{ visiblePassword ? '隐藏' : '显示' }}
+            </button>
+          </div>
+          <template v-if="mode === 'recover'">
+            <label>确认新密码
+              <input
+                v-model="repeated"
+                type="password"
+                autocomplete="new-password"
+                minlength="10"
+                maxlength="72"
+                placeholder="请再次输入新密码"
+                required
+                @input="error = ''"
+              />
+            </label>
+            <div class="reset-tip">重置后将退出原登录并撤回家庭授权。未绑定或无法验证，请到窗口核验。</div>
+          </template>
+          <label v-if="mode === 'register'" class="consent"
+            ><input
+              type="checkbox"
+              required
+              v-model="form.confirmed"
+            />确认模拟身份信息，生成本人电子就诊卡</label
           >
-            {{ visiblePassword ? '隐藏' : '显示' }}
+          <p role="alert" v-if="error" class="danger">{{ error }}</p>
+          <button type="submit" class="primary" :disabled="pending || restoring">
+            {{
+              pending
+                ? '正在处理…'
+                : mode === 'login'
+                  ? '登录'
+                  : mode === 'register'
+                    ? '确认建卡'
+                    : '重置密码'
+            }}<I name="ArrowRight" />
           </button>
-        </div>
-        <label v-if="mode === 'register'" class="consent"
-          ><input
-            type="checkbox"
-            required
-            v-model="form.confirmed"
-          />确认模拟身份信息，生成本人电子就诊卡</label
-        >
-        <p role="alert" v-if="error" class="danger">{{ error }}</p>
-        <button type="submit" class="primary" :disabled="pending || restoring">
-          {{
-            pending
-              ? '正在处理…'
-              : mode === 'login' || mode === 'phone'
-                ? '登录'
-                : mode === 'register'
-                  ? '确认建卡'
-                  : '重置密码'
-          }}<I name="ArrowRight" />
-        </button>
+        </template>
         <div v-if="patient" class="entry-actions">
           <template v-if="mode === 'login'">
-            <button v-if="h.hello?.demo" type="button" :disabled="pending" @click="change('phone')">
-              手机号登录
-            </button>
             <button type="button" :disabled="pending" @click="change('register')">自助建卡</button>
             <button type="button" :disabled="pending" @click="change('recover')">忘记密码</button>
           </template>
           <button v-else type="button" :disabled="pending" @click="change('login')">
-            {{ mode === 'phone' ? '返回就诊卡登录' : '返回登录' }}
+            返回登录
           </button>
         </div>
         <small v-if="h.hello?.demo && mode === 'login'">本机实训 · 请使用演示指南中的独立账号</small>
       </form>
       <section v-else class="entry-form">
         <div class="entry-heading">
-          <h1>{{ mode === 'register' ? '建卡成功' : '密码已重置' }}</h1>
+          <h1>建卡成功</h1>
           <PatientTextSize />
         </div>
-        <p>请保存卡号和一次性恢复码。恢复码仅显示一次，请勿转发。</p>
-        <div class="card-keys">
-          就诊卡号<b>{{ card.card }}</b
-          >恢复码<b class="recovery-code">{{ card.code }}</b>
-          <button class="copy-code" type="button" @click="copyCode">复制恢复码</button>
-          <p v-if="recoveryHint" role="status">{{ recoveryHint }}</p>
+        <p>请记好就诊卡号，下次使用卡号和密码登录。</p>
+        <div class="card-keys" role="status">
+          就诊卡号<b>{{ card.card }}</b>
         </div>
+        <div v-if="card.masked" class="reset-tip">已绑定 {{ card.masked }}，仅用于找回密码。</div>
+        <div v-else-if="canReset" class="reset-tip">可在「我的 → 账号安全」绑定手机号，方便找回密码。</div>
         <button class="primary" :disabled="pending" @click="enterCard">
-          {{ pending ? '正在登录…' : '已保存，进入患者服务' }}
+          {{ pending ? '正在登录…' : '进入患者服务' }}
         </button>
         <button class="link" :disabled="pending" @click="change('login')">返回登录页</button>
       </section>
@@ -569,6 +574,7 @@ async function submit() {
 .entry-form .phone-challenge {
   margin-bottom: 16px;
 }
+.entry-form .identity-number + .phone-challenge { margin-top: 16px; }
 .entry-actions {
   flex-wrap: wrap;
   margin-top: 18px;
@@ -600,27 +606,28 @@ async function submit() {
   color: var(--muted);
   text-align: center;
 }
-.card-keys .recovery-code {
+.card-keys, .reset-success {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 14px;
+  margin-bottom: 16px;
+  border-radius: 8px;
+  background: var(--night-tint-mint, #e9f6f3);
+  color: var(--night-copy-mint, #005f54);
+}
+.reset-success { flex-wrap: nowrap; gap: 8px; line-height: 1.6; font-weight: 550; }
+.reset-success :deep(svg) { flex: none; }
+.entry-form > .link { min-height: 44px; }
+.card-keys b {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
   user-select: all;
   -webkit-user-select: all;
-  margin-bottom: 6px;
 }
-.card-keys .copy-code {
-  background: var(--night-tint-mint, #e9f6f3);
-  font-size: 16px;
-  color: var(--night-copy-mint, #005f54);
-  border: 1px solid var(--night-edge, #b4ddd4);
-  border-radius: 9px;
-  padding: 6px 14px;
-  min-height: 44px;
-  margin-bottom: 13px;
-}
-.card-keys b {
-  display: block;
-  overflow-wrap: anywhere;
-  font-size: 17px;
-  margin: 6px 0 18px;
-}
+.reset-tip { font-size: max(13px, .9em); color: var(--muted); line-height: 1.6; margin-bottom: 10px; }
 .entry footer {
   min-height: 56px;
   color: var(--muted);
@@ -652,7 +659,7 @@ async function submit() {
   .entry :is(.entry-list,.entry-form) {margin:auto; padding:20px}
   .entry .entry-list a {gap:10px;padding:12px}
   .entry .entry-list i {width:40px;height:40px}
-  .entry .entry-back {min-height:36px;font-size:13px;padding:0 8px}
+  .entry .entry-back {min-height:44px;font-size:13px;padding:0 8px}
   .entry-name {font-size:18px}
   .entry-name img {width:32px}
   .entry footer {

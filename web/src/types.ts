@@ -297,6 +297,7 @@ export interface Board {
   profile?: Patient
 }
 export interface Hello {
+  phoneRecovery: boolean
   demo: boolean
   sample: boolean
   today: string

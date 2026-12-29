@@ -100,11 +100,6 @@ public class IdentityDirectory {
                 "SELECT COALESCE(MAX(revision),0) FROM card_security WHERE card_id=?", Integer.class, card);
     }
 
-    // Called only after checking the current handset binding and consuming its login code.
-    Actor phoneOwner(long card) {
-        return patient(card, found(patients.patient(card)), version(card));
-    }
-
     Actor patient(long owner, Patient p, int revision) {
         return new Actor(PATIENT, p.realName, p.id, String.valueOf(owner), null, "患者服务", owner, revision);
     }

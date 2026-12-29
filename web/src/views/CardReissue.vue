@@ -3,17 +3,21 @@ import { ref } from 'vue'
 import { api } from '../api'
 import { confirm, requestKey } from '../utils'
 
-const blank = () => ({ card: '', name: '', reason: '', confirmed: false, requestKey: requestKey() })
+const blank = () => ({ card: '', name: '', reason: '', password: '', confirmed: false, requestKey: requestKey() })
 const form = ref(blank()),
   busy = ref(false),
   error = ref(''),
-  hint = ref('')
-const result = ref<{ card: number; code: string }>()
+  repeated = ref('')
+const result = ref<{ card: number }>()
 async function issue() {
   if (busy.value || result.value || !form.value.confirmed) return
   const request = { ...form.value, card: Number(form.value.card) }
   if (!Number.isSafeInteger(request.card) || request.card <= 0) {
     error.value = '请核对就诊卡号。'
+    return
+  }
+  if (request.password !== repeated.value) {
+    error.value = '两次输入的密码不一致，请本人重新输入。'
     return
   }
   busy.value = true
@@ -25,7 +29,7 @@ async function issue() {
           request.name +
           '（就诊卡 ' +
           request.card +
-          '）补发凭据。旧密码、恢复码、登录和双向家庭授权将失效。',
+          '）补发凭据。旧密码、原登录和双向家庭授权将失效，并解除手机号绑定。',
         '确认已当面核验身份',
         '确认补发',
       ))
@@ -33,24 +37,12 @@ async function issue() {
       return
     result.value = await api('/account/reissue', request)
     form.value = blank()
+    repeated.value = ''
   } catch (e) {
     error.value = (e as Error).message
   } finally {
     busy.value = false
   }
-}
-async function copy() {
-  if (!result.value) return
-  try {
-    await navigator.clipboard.writeText(result.value.code)
-    hint.value = '已复制，请当面交给就诊人，勿转发。'
-  } catch {
-    hint.value = '请选中上方恢复码手动复制。'
-  }
-}
-function finish() {
-  result.value = undefined
-  hint.value = ''
 }
 </script>
 <template>
@@ -77,17 +69,25 @@ function finish() {
         <label
           >补发原因<select v-model="form.reason" required>
             <option value="" disabled>请选择原因</option>
-            <option>恢复码遗失</option>
+            <option>无法使用绑定手机号</option>
             <option>凭据疑似泄露</option>
             <option>窗口补卡</option>
           </select></label
         >
+        <label>本人设置新密码
+          <input v-model="form.password" type="password" required minlength="10" maxlength="72"
+            autocomplete="new-password" placeholder="至少 10 位，含数字及其他字符" />
+        </label>
+        <label>确认新密码
+          <input v-model="repeated" type="password" required minlength="10" maxlength="72"
+            autocomplete="new-password" placeholder="请就诊人再次输入" />
+        </label>
         <label class="ack"
           ><input
             v-model="form.confirmed"
             type="checkbox"
             required
-          />已当面核验本人身份，并告知原登录和家庭授权将失效</label
+          />已当面核验本人身份，并告知原登录、手机号绑定和家庭授权将失效</label
         >
         <p v-if="error" class="warn" role="alert">{{ error }}</p>
         <button
@@ -99,11 +99,8 @@ function finish() {
       </form>
       <div v-else class="issued" role="status">
         <strong>凭据已补发 · 就诊卡 {{ result.card }}</strong>
-        <p>一次性恢复码仅在此显示，离开页面后无法找回。</p>
-        <code>{{ result.code }}</code>
-        <button class="secondary" @click="copy">复制恢复码</button>
-        <p>{{ hint }}</p>
-        <button class="primary" @click="finish">已交给本人，清除显示</button>
+        <p>请本人使用原就诊卡号和新密码登录，再按需绑定模拟手机号。</p>
+        <button class="primary" @click="result = undefined">完成</button>
       </div>
     </section>
     <aside class="panel pad">
@@ -115,7 +112,7 @@ function finish() {
         </li>
         <li>
           <b>患者自行设密</b>
-          <p>请本人打开患者端，选择「忘记密码」，输入原卡号和本次恢复码，设置新密码、另存新的恢复码。</p>
+          <p>请就诊人本人在窗口输入两次新密码。工作人员无需记录密码。</p>
         </li>
         <li>
           <b>重新授权</b>
@@ -204,16 +201,6 @@ function finish() {
 }
 .issued {
   margin-top: 20px;
-}
-.issued code {
-  display: block;
-  background: var(--night-well, #f0f7f9);
-  user-select: all;
-  font-size: 18px;
-  overflow-wrap: anywhere;
-  padding: 18px;
-  margin-bottom: 12px;
-  border-radius: 10px;
 }
 @media (max-width: 790px) {
   .card-issue {

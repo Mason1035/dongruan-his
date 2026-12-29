@@ -39,7 +39,7 @@ async function save() {
       confirmed: confirmed.value,
     })
     edit()
-    notice.value = unlink ? '已解绑，请继续使用就诊卡登录。' : '已绑定，退出后可在本浏览器使用手机号登录。'
+    notice.value = unlink ? '已解绑，请继续使用就诊卡登录。' : '已绑定，可在本浏览器使用「忘记密码」重置密码。'
   } catch (e) {
     error.value = (e as Error).message
   } finally {
@@ -48,9 +48,9 @@ async function save() {
 }
 </script>
 <template>
-  <section aria-label="模拟手机号登录" class="phone-settings">
+  <section aria-label="找回密码手机号" class="phone-settings">
     <div class="row">
-      <b>手机号登录 · 模拟</b>
+      <b>找回密码手机号</b>
       <span v-if="status">{{ status.masked || '未绑定' }}</span>
       <div v-if="status && !mode" class="last row">
         <button type="button" class="link" @click="edit('bind')">
@@ -59,13 +59,14 @@ async function save() {
         <button v-if="status.masked" type="button" class="link danger" @click="edit('unbind')">解绑</button>
       </div>
     </div>
+    <p>仅用于找回密码，不能用验证码登录。请绑定虚构号码，不会发送真实短信。</p>
     <p v-if="status">
       {{
         status.trusted
-          ? '本浏览器已绑定为模拟手机，退出登录仍可接收本机验证码。请勿在公用设备使用。'
+          ? '本浏览器可接收模拟验证码，绑定凭证有效期 90 天。请勿在公用设备绑定。'
           : status.masked
-            ? '本浏览器无法接收模拟验证码。重新绑定会停用原浏览器的模拟手机。'
-            : '绑定后仅当前浏览器能接收模拟验证码。换设备或清除 Cookie 后，可用卡号和密码重新绑定。'
+            ? '本浏览器无法接收模拟验证码。重新绑定后，原浏览器将失效。'
+            : '仅当前浏览器可接收模拟验证码。换设备或清除浏览器数据后需重新绑定。'
       }}
     </p>
     <form v-if="mode" @submit.prevent="save">

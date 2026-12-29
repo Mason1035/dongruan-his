@@ -19,9 +19,11 @@ public class Portal {
     private final RegistrationService registration;
     private final VisitService service;
     private final HelpDesk help;
+    private final PatientPhone phones;
 
     public Portal(Access access, HttpServletRequest request, PaymentService payments,
-            RegistrationService registration, VisitService service, HelpDesk help) {
+            RegistrationService registration, VisitService service, HelpDesk help, PatientPhone phones) {
+        this.phones = phones;
         this.access = access;
         this.request = request;
         this.payments = payments;
@@ -41,7 +43,7 @@ public class Portal {
     @GetMapping("/hello")
     RestBean<Object> hello() {
         return ok(Map.of("application", "dongruan-his", "version", "4.1.0", "demo", access.demo, "sample", access.sample, "today",
-                LocalDate.now(), "ai", help.enabled()));
+                LocalDate.now(), "ai", help.enabled(), "phoneRecovery", phones.available()));
     }
 
     @PostMapping("/demo/{role}")
