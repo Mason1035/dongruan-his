@@ -35,6 +35,15 @@ let alive = true,
   timer = 0,
   expires = 0,
   resend = 0
+async function beginEdit() {
+  const reveal = masked.value
+  editing.value = true
+  if (reveal) {
+    // Restoring the digits moves the cursor to the end. Select after Vue updates the input.
+    await nextTick()
+    if (editing.value) number.value?.select()
+  }
+}
 function tick() {
   const now = Date.now()
   cooldown.value = Math.max(0, Math.ceil((resend - now) / 1000))
@@ -105,7 +114,7 @@ defineExpose({ credentials })
         ref="number"
         :value="displayNumber"
         @input="mobile = ($event.target as HTMLInputElement).value"
-        @focus="editing = true"
+        @focus="beginEdit"
         type="tel"
         inputmode="numeric"
         :pattern="masked ? undefined : '1[3-9][0-9]{9}'"
