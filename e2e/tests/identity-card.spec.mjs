@@ -19,6 +19,7 @@ const fits = async (page) => {
 async function verifyMobile(page, mobile) {
   await page.getByLabel('模拟手机号', { exact: true }).fill(mobile)
   await button(page, '获取验证码').click()
+  await expect(page.getByLabel('模拟手机号', { exact: true })).toHaveValue(mobile.slice(0, 3) + '****' + mobile.slice(-4))
   const otp = page.locator('.phone-tip b')
   await expect(otp).toHaveText(/^\d{6}$/)
   await page.getByLabel('短信验证码').fill(await otp.innerText())
@@ -53,7 +54,7 @@ async function visitCode(page, action) {
   return list.code
 }
 
-test('模拟手机号补绑与重置密码、电子码核验报到、实体卡核验和解绑', async ({ page, context, request }) => {
+test('模拟手机号补绑与重置密码、电子码核验报到、实体卡核验和解绑', async ({ page, context }) => {
   test.setTimeout(120000)
   context.setDefaultTimeout(16000)
   const errors = []
@@ -76,11 +77,8 @@ test('模拟手机号补绑与重置密码、电子码核验报到、实体卡�
   await button(page, '确认绑定').click()
   await expect(page.locator('.phone-settings')).toContainText('139****' + mobile.slice(-4))
   await button(page, '退出登录').click()
-  const other = await request.post('/api/account/phone/reset-code', {
-    headers: { 'X-Portal': 'patient' },
-    data: { mobile },
-  })
-  expect(other.status()).toBe(403)
+  await context.clearCookies()
+  await page.reload()
   await expect(button(page, '手机号登录')).toHaveCount(0)
   await button(page, '忘记密码').click()
   await verifyMobile(page, mobile)
