@@ -82,7 +82,7 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 
 修改前端时在 web 目录使用 `HIS_API=http://127.0.0.1:8096 npm run dev`。本机 local 仅绑定回环地址，重启重建 H2 样例库。请勿把内置演示凭据、临时库、截图中的授权码用在真实环境。
 
-[浏览器回归](e2e/README.md)使用本机独立样例库，会建卡、改排班、模拟收费和发药。版本为 4.1.0，最新数据迁移为 4.1.2。升级旧库前阅读[部署手册](deploy/README.md)，不同环境的验证范围见[门诊流程与验收](门诊流程与验收.md)。
+[浏览器回归](e2e/README.md)使用本机独立样例库，会建卡、改排班、模拟收费和发药。版本为 4.1.0，最新数据迁移为 4.1.3。升级旧库前阅读[部署手册](deploy/README.md)，不同环境的验证范围见[门诊流程与验收](门诊流程与验收.md)。
 
 ## 文档与验收
 
@@ -127,7 +127,8 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 
 | 入口 | 操作与边界 |
 | --- | --- |
-| 患者服务 → 自助建卡 | 用虚构的 18 位身份证号，核对自动带出的性别和周岁。窗口初诊采用相同校验。系统校验号码规则，无法核实真实身份。只保存带密钥的防重摘要。旧卡仍可登录。 |
+| 患者服务 → 登录 | 输入建卡时登记的身份证号、已绑定的模拟手机号或就诊卡号，任选一种，使用同一个就诊卡密码。身份证末位 X 不区分大小写。未登记身份证号的旧卡仍可用卡号登录。 |
+| 患者服务 → 自助建卡 | 用虚构的 18 位身份证号，核对自动带出的性别和周岁。窗口初诊采用相同校验。系统校验号码规则，无法核实真实身份。只保存带密钥的摘要，用于防重和登录核对。旧卡仍可登录。 |
 | 患者服务 → 我的 → 账号安全 | 建卡可选填模拟手机号，已有卡可验证本人密码后绑定、换绑或解绑。手机号在输入框失焦后及建卡结果、账号安全页显示为 `131****0001`。换设备后可在「忘记密码」输入已绑定号码，按页面模拟验证码重新设密。验证码不能登录，不发送短信。 |
 | 患者服务 → 智能导诊 → 云医助手 | 可以直接描述不适。匹配到已发布的健康知识时展示院内依据，未命中且启用模型时可单次同意发送问题。急症优先提示求助，个人报告与用药请找医生或药师。 |
 | ROOT → 云医助手配置 → 知识文档 | 用「批量导入」粘贴文本或选取 TXT、Markdown 文件。预览后存草稿或审核发布。导入内容默认只参与本地检索，不训练模型。 |
@@ -184,13 +185,13 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 | 请求 | 作用 |
 | --- | --- |
 | `GET /api/hello`、`GET /api/screen` | 模式与日期、公开候诊信息 |
-| `POST /api/login`、`POST /api/logout` | 岗位账号或就诊卡登录、退出 |
+| `POST /api/login`、`POST /api/logout` | 员工用工号，患者用身份证号、已绑定手机号或卡号。验证密码后，患者会话统一使用原卡号 |
 | `GET /api/appointments/week` | 公开七日时段和剩余名额。传入 `move` 时校验预约归属和原预约状态 |
 | `POST /api/appointments/{id}/check-in`、`PUT /api/appointments/{id}/reschedule` | 报到或改约，需要预约修订号 revision |
 | `GET /api/screen/events` | SSE 只发送队列刷新信号 |
 | `POST /api/account/register`、`POST /api/account/password` | 自助建卡与登录后改密。建卡只返回卡号及可选的脱敏手机号 |
 | `GET /api/account/phone`、`POST /api/account/phone/{bind-code,bind,unbind}` | 仅患者本人可查看、绑定、换绑、解绑 |
-| `POST /api/account/phone/{register-code,reset-code,reset-password}` | 仅限虚构资料。任何知道已绑定号码的人都能在新设备获取模拟验证码并重置密码。重置后须用卡号和新密码登录 |
+| `POST /api/account/phone/{register-code,reset-code,reset-password}` | 仅限虚构资料。任何知道已绑定号码的人都能在新设备获取模拟验证码并重置密码。重置后须重新输入账号和新密码登录 |
 | `GET /api/account/family`、`POST /api/account/invite`、`POST /api/account/link` | 查询就诊人、生成一次性授权码、接受授权 |
 | `POST /api/account/reissue` | 仅限 ROOT 当面核验原卡、姓名及补发原因。患者设置新密码，原卡号不变，原手机号绑定和家庭授权解除 |
 | `GET /api/templates`、`GET /api/admin/template-drugs`、`PUT /api/admin/templates` | 医生查询启用模板。运营和系统管理员可维护模板和查阅药品目录 |
