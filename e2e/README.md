@@ -87,7 +87,7 @@ npm test
 
 ### 4.1 新增回归
 
-在独立 H2 实例中执行 `npm test -- 33-phone-reset identity-card 08-management`，覆盖选填手机号、号码格式、原浏览器找回密码、重新登录、解绑和窗口补卡。仅使用虚构号码，模拟验证码在当前浏览器页面展示。
+在独立 H2 实例中执行 `npm test -- 33-phone-reset identity-card 08-management`，覆盖选填手机号、号码格式、离开输入框后的脱敏显示、跨设备找回密码、重新登录、解绑和窗口补卡。仅使用虚构号码，在独立浏览器上下文验证无原设备凭证时仍能获取模拟验证码，重置密码不会自动登录。
 
 在独立回环测试实例中运行 `npx playwright test 31-health-identity stock-supply --workers=1`。验证建卡号码校验与防重、ROOT 纯色工作区、批量导入后的患者端命中、急症优先和药房直接验收。测试号码使用虚构的 5199xx 地区码。外部模型保持关闭，模型的单次授权、请求内容与异常回退由 `HealthQuestionsTest` 使用模拟传输验证。
 
