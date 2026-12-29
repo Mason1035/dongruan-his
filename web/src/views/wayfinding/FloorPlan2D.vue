@@ -65,7 +65,8 @@ const end = computed(() => points.value.at(-1))
   --plan-blue: var(--night-copy-blue, #2563eb);
   --plan-seat: var(--night-edge-blue, #c6d9ee);
 }
-.floor-plan { position: relative; width: min(100cqw, 139cqh); aspect-ratio: 3/2; }
+/* Landscape: height can constrain the plan well before the viewport gets narrow. */
+.floor-plan { position: relative; width: min(100cqw, 139cqh); aspect-ratio: 3/2; container-type: inline-size; }
 .plan-svg { width: 100%; height: 100%; display: block; }
 .plan-room, .floor-plan span {
   position: absolute;

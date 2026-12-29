@@ -71,7 +71,8 @@
 .map-mode button { min-height: 32px; padding: 0 12px; font-size: 13px; gap: 5px; font-weight: 550; }
 .map-mode button span { margin-left: -5px; }
 .map-mode button[aria-pressed="true"] { background: var(--wash); color: var(--action); font-weight: 650; }
-.map-view { min-width: 0; position: relative; }
+/* Keep the selected room and floor controls below the open help panel. */
+.map-view { min-width: 0; position: relative; isolation: isolate; }
 .floor-rail { flex-direction: column; position: absolute; left: var(--inset); top: 50%; transform: translateY(-50%); z-index: 2; gap: 4px; }
 .floor-rail button { font-weight: 620; height: 40px; width: 40px; font-size: 15px; position: relative; }
 .floor-rail button.destination:not([aria-pressed="true"])::after {
@@ -190,6 +191,7 @@
   .map-frame { inset: 0 3px 0 55px; }
   .map-stage button:not(.nameplate) { min-height: 44px; }
   .map-mode button { padding: 0 9px; }
+  .map-mode button, .map-stage .nameplate { min-width: 44px; }
   .view-tools button, .floor-rail button { width: 44px; }
   .floor-rail { left: 8px; }
   .directions { display: contents; }
@@ -235,6 +237,31 @@
 @container guide (max-width: 305px) {
   .map-mode svg { display: none; }
 }
+/* Keep the patient's bottom tabs and short landscape phones in the single-column layout. */
+@media (max-width: 900px), (max-height: 520px) {
+  :global(.care-app .wayfinder) { width: 100%; max-width: 860px; margin-inline: auto; }
+}
+@media (pointer: coarse) {
+  @container guide (min-width: 861px) {
+    .guide-layout :deep(:is(button:not(.nameplate), input:not([type="checkbox"]), summary, .guide-help label)) {
+      min-width: 44px;
+      min-height: 44px;
+    }
+    .guide-layout :deep(.finder-field input) { font-size: 16px; padding-right: 44px; }
+    .nameplate::before { content: ''; position: absolute; inset: -5px 0; }
+  }
+}
+@media (max-height: 520px) {
+  @container guide (max-width: 860px) {
+    .map-view { scroll-margin-top: 6px; }
+  }
+  @container guide (min-width: 561px) and (max-width: 860px) {
+    .map-view { height: clamp(218px, calc(100dvh - 96px - env(safe-area-inset-bottom)), 380px); }
+  }
+  @container guide (max-width: 560px) {
+    .map-frame { height: clamp(186px, calc(100dvh - 144px - env(safe-area-inset-bottom)), clamp(225px, 68cqw, 358px)); }
+  }
+}
 
 .reduced :deep(*) { transition: none; }
 .guide-help summary {
@@ -252,6 +279,7 @@
 .guide-help div {
   position: absolute;
   inset: auto auto calc(100% + 6px) var(--inset);
+  scroll-margin-top: 6px;
   background: var(--surface);
   box-shadow: var(--menu-shadow);
   border: 1px solid var(--line);
@@ -264,6 +292,15 @@
 .guide-help p { margin: 6px 0; line-height: 1.65; }
 .guide-help label { display: flex; gap: 8px; align-items: center; cursor: pointer; min-height: 38px; }
 .guide-help input { accent-color: var(--brand); width: 16px; height: 16px; }
+@media (max-height: 520px) {
+  .guide-help div {
+    padding: 8px 12px 4px;
+    max-height: calc(100dvh - 144px - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .guide-help p { line-height: 1.5; margin: 4px 0; }
+}
 @container guide (max-width: 860px) {
   .guide-help summary, .guide-help label { min-width: 44px; min-height: 44px; }
   .guide-help .shortcuts { display: none; }

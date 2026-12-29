@@ -122,9 +122,16 @@ h2 { font-size: 17px; font-weight: 650; color: var(--ink); margin-bottom: 12px; 
   h2 { margin: 14px var(--gutter) 0; font-size: 16px; }
   .floor-index { padding: 0 var(--gutter) 8px; }
   .finder-field { order: -4; margin: 10px; }
-  .matches { order: -3; margin: 0 12px 8px; }
+  .matches {
+    order: -3;
+    margin: 0 12px 8px;
+    /* Leave room for the patient header, search field and fixed tab bar. */
+    max-height: clamp(60px, calc(var(--usable-height, 100dvh) - 232px - env(safe-area-inset-bottom)), 245px);
+    scroll-padding-block: 4px;
+  }
   .finder-field input, .finder-field button, .room-list button { min-height: 44px; }
-  .finder-field input { font-size: 16px; }
+  .finder-field button { width: 44px; }
+  .finder-field input { font-size: 16px; padding-right: 44px; }
   .room-list { min-height: 52px; }
   .room-list button { font-size: 15px; }
 }
@@ -132,7 +139,6 @@ h2 { font-size: 17px; font-weight: 650; color: var(--ink); margin-bottom: 12px; 
   .room-list { grid-template-columns: 24px repeat(2, minmax(0,1fr)) minmax(0,1.22fr); gap: 2px; }
   .floor-index { padding-inline: 10px; }
   .room-list button { font-size: 13px; }
-  .finder-field input { padding-right: 32px; }
 }
 .room-list button { word-break: keep-all; }
 :global(html.care-large .care-app .wayfinder .destination-index .room-list button) { font-size: 16px; }
