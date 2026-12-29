@@ -8,8 +8,11 @@ import { ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
 import PhoneSettings from './PhoneSettings.vue'
 const props = defineProps<{ allow?:()=>Promise<boolean> }>()
-async function logout(){
-  if (!props.allow || await props.allow()) await h.logout()
+async function logout() {
+  if (props.allow && !(await props.allow())) return
+  await h.logout()
+  // Do not carry the previous user's guide destination into a new sign-in.
+  if (router.currentRoute.value.path === '/guide') await router.replace('/')
 }
 const h = useHis(),
   router = useRouter(),

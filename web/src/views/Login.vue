@@ -68,11 +68,20 @@ function openSelection() {
   if (portal === 'patient') saveGuestSlot()
   if (value) h.openRegistration(value.doctorId, value.day, value.slot)
 }
+// Keep only the guide's own parameters. Shell still checks the signed-in role.
+// A slot chosen before login takes priority over the map.
+function prepareLanding() {
+  const { path, query } = router.currentRoute.value
+  if (path === '/guide' && !choice.value) {
+    return router.replace({ path: '/guide', query: { clinic: query.clinic, to: query.to } })
+  }
+  return router.replace('/')
+}
 async function enterCard() {
   if (pending.value) return
   pending.value = true
   try {
-    await router.replace('/')
+    await prepareLanding()
     await h.login(account.value, password.value)
     openSelection()
   } catch (e) {
@@ -137,12 +146,12 @@ async function submit() {
   error.value = ''
   try {
     if (mode.value === 'login') {
-      await router.replace('/')
+      await prepareLanding()
       await h.login(account.value.trim(), password.value)
       openSelection()
     } else if (mode.value === 'phone' && patient && h.hello?.demo) {
       const credentials = phone.value!.credentials()
-      await router.replace('/')
+      await prepareLanding()
       const signed = await api<{ token: string }>('/account/phone/login', credentials)
       if (token()) await h.logout()
       else h.reset()
