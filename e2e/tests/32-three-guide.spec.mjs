@@ -121,3 +121,133 @@ test('三维视角、快捷键及渲染中断后保留原目的地和路线', as
   await expect(page.locator('.route-card')).toContainText('无障碍直梯')
   await checkFit(page)
 })
+
+for (const [portal, account, password, query, destination] of [
+  ['/admin', 'M001', 'Demo-2026-M001', '', '1F · 候诊大厅'],
+  ['/workbench', 'D001', 'Demo-2026-D001', '?clinic=1&to=门诊药房', '3F · 呼吸内科'],
+  ['/patient', '1', 'Sample-2026-1', '?to=心血管内科', '3F · 心血管内科'],
+]) {
+  test(`导览直达 · ${portal} 登录后仍在指定地点`, async ({ page }) => {
+    await loginViaUI(page, portal + '#/guide' + encodeURI(query), account, password)
+    await expect(heading(page)).toHaveText(destination)
+    if (portal !== '/patient') {
+      await page.locator('.desk-profile').click()
+      await button(page, '退出登录').click()
+      await expect(page.locator('form.entry-form')).toBeVisible()
+      await expect(page).not.toHaveURL(/#\/guide/)
+    }
+  })
+}
+
+test('通过导览链接先查号源，登录后优先确认已选择的时段', async ({ page }) => {
+  await page.goto('/patient#/guide')
+  await page.locator('.preview-slots').click()
+  const dialog = page.locator('.booking-dialog')
+  await dialog.getByRole('searchbox').fill('呼吸科 陈')
+  await dialog.locator('.book-week button').nth(1).click()
+  await dialog.locator('.first-slot').click()
+  const time = await dialog.locator('.book-confirm b').innerText()
+  await button(dialog, '登录后预约').click()
+  await expect(page.locator('.selection-hint')).toContainText(time)
+  await page.locator('input[autocomplete="username"]').fill('1')
+  await page.locator('#entry-password').fill('Sample-2026-1')
+  await page.locator('form.entry-form button[type="submit"]').click()
+  await expect(page.locator('.care-app')).toBeVisible()
+  await expect(dialog.locator('.book-confirm b')).toHaveText(time)
+  await expect(page.locator('.wayfinder')).toHaveCount(0)
+})
+
+test.describe('患者触屏', () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 667 } })
+
+  async function expectAboveTabs(locator) {
+    await expect.poll(() => locator.evaluate((el) => {
+      const { top, bottom } = el.getBoundingClientRect()
+      return top >= 0 && bottom <= document.querySelector('.care-app nav').getBoundingClientRect().top + 1
+    }), { timeout: 2500 }).toBe(true)
+  }
+
+  test('大字导览说明可读可操作，选中的三维标签不能盖住说明', async ({ page }) => {
+    await loginViaUI(page, '/patient', '1', 'Sample-2026-1')
+    await button(page, '大字模式').tap()
+    await page.getByRole('link', { name: '院内导览' }).tap()
+    await expect(page.locator('.model.ready canvas, .fallback-banner')).toBeVisible()
+    await button(directory(page), '心血管内科').tap()
+    await expect(heading(page)).toContainText('心血管内科')
+    // A floor transition temporarily creates its own stacking context.
+    await page.locator('.map-frame').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+    await page.locator('.guide-help summary').tap()
+    const help = page.locator('.guide-help > div')
+    await expect(help).toBeVisible()
+    await expect.poll(() => help.evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      for (let x = rect.left + 8; x < rect.right - 8; x += 10)
+        for (let y = rect.top + 8; y < rect.bottom - 8; y += 10)
+          if (!el.contains(document.elementFromPoint(x, y))) return false
+      return true
+    }), { timeout: 2500 }).toBe(true)
+    const reduced = help.getByRole('checkbox', { name: '减少动效' })
+    await reduced.tap()
+    await expect(reduced).toBeChecked()
+    await page.keyboard.press('Escape')
+    await expect(help).toBeHidden()
+    await expect(heading(page)).toContainText('心血管内科')
+
+    await page.setViewportSize({ width: 320, height: 345 })
+    await page.locator('.guide-help summary').tap()
+    await expect(help).toBeVisible()
+    await expectAboveTabs(help)
+    await reduced.tap()
+    await expect(reduced).not.toBeChecked()
+  })
+
+  test('窄屏触控宽度与短视口多结果搜索，底栏不能挡住列表或定位后的楼层图', async ({ page }) => {
+    await loginViaUI(page, '/patient', '1', 'Sample-2026-1')
+    await page.getByRole('link', { name: '院内导览' }).tap()
+    await expect(page.locator('.model.ready canvas, .fallback-banner')).toBeVisible()
+    await button(directory(page), '儿科').tap()
+    const input = page.getByLabel('搜索科室、医生、诊室或项目')
+    await input.tap()
+    await input.fill('科')
+    await expect(button(page, '清空搜索')).toBeVisible()
+    const widths = await page.locator('.map-mode button:visible, .nameplate:visible, .finder-field button').evaluateAll(
+      (buttons) => buttons.map((el) => el.getBoundingClientRect().width),
+    )
+    expect.soft(Math.min(...widths)).toBeGreaterThanOrEqual(44)
+    await page.setViewportSize({ width: 320, height: 345 })
+    const list = page.locator('.matches')
+    await expectAboveTabs(list)
+    await list.getByRole('button', { name: /眼科/ }).tap()
+    await expect(heading(page)).toContainText('4F · 眼科')
+    await expect(input).toHaveValue('')
+    const mapInView = () => expectAboveTabs(page.locator('.map-frame'))
+    await mapInView()
+    await page.locator('.route-card li button').first().tap()
+    await expect(floorTitle(page)).toContainText('1F')
+    await mapInView()
+    await button(page, '返回 4F · 眼科').tap()
+    await expect(floorTitle(page)).toContainText('4F')
+    await mapInView()
+    await checkFit(page)
+
+    await page.setViewportSize({ width: 667, height: 320 })
+    await button(page, '大字模式').tap()
+    await button(directory(page), '心血管内科').tap()
+    if (await button(page, '平面图').isVisible()) await button(page, '平面图').tap()
+    const room = button(page.locator('.floor-sheet'), '心血管内科')
+    await expect(room).toHaveAttribute('aria-pressed', 'true')
+    await mapInView()
+    await expect.poll(() => room.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await checkFit(page)
+
+    // The patient tabs stay fixed through 900px, even when the map has room for two columns.
+    await page.setViewportSize({ width: 896, height: 414 })
+    await input.tap()
+    await input.fill('科')
+    await expectAboveTabs(list)
+    await list.getByRole('button', { name: /儿科/ }).tap()
+    await expect(heading(page)).toContainText('4F · 儿科')
+    await mapInView()
+    await checkFit(page)
+  })
+})
