@@ -1,144 +1,119 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { OperationsReport } from './types'
-import {
-  formatCount,
-  formatDateTime,
-  formatDelta,
-  formatFen,
-  formatMinutes,
-  formatRate,
-} from './format'
+import { formatCount, formatDateTime, formatDelta, formatFen, formatMinutes, formatRate } from './format'
 import TrendChart from './TrendChart.vue'
 import DepartmentRankPanel from './DepartmentRankPanel.vue'
-import DoctorWorkloadPanel from './DoctorWorkloadPanel.vue'
 import DrugAndRefundPanel from './DrugAndRefundPanel.vue'
 
 const props = defineProps<{ report: OperationsReport }>()
-
 const s = computed(() => props.report.summary)
 const w = computed(() => props.report.waitTime)
-
-const maxBucketCount = computed(() =>
-  Math.max(1, ...(w.value.buckets?.map((b) => b.count) ?? [0])),
-)
-
 const arrivalRate = computed(() => formatRate(s.value.arrivedVisits, s.value.scheduledVisits))
 const noShowRate = computed(() => formatRate(s.value.noShowVisits, s.value.scheduledVisits))
 const finishRate = computed(() => formatRate(s.value.finishedVisits, s.value.scheduledVisits))
+const revenue = computed(() => formatFen(s.value.netRevenueFen))
+const average = computed(() => formatMinutes(w.value.avgMinutes, w.value.sampleCount))
+
+// 仅合并报表已给出的两个相邻区间。分段口径变化时仍展示原始分布。
+const underThirty = computed(() => {
+  const [first, second] = w.value.buckets ?? []
+  if (first?.label !== '不足 15 分钟' || second?.label !== '15 至不足 30 分钟') return null
+  return formatRate(first.count + second.count, w.value.sampleCount)
+})
+const buckets = computed(() => (w.value.buckets ?? []).map(b => ({
+  ...b,
+  percent: formatRate(b.count, w.value.sampleCount).replace('.0%', '%'),
+  share: w.value.sampleCount > 0 ? b.count / w.value.sampleCount : 0,
+})))
 </script>
 
 <template>
   <article class="ops-board" aria-label="门诊运营大屏">
-    <header class="board-head">
-      <div class="head-title">
-        <h2>{{ report.title || '门诊运营分析大屏' }}</h2>
-        <p class="period">
-          统计周期：<span>{{ report.periodStart }} 至 {{ report.periodEnd }}</span>
-          <span class="dot" aria-hidden="true">·</span>
-          更新于 {{ formatDateTime(report.generatedAt) }}
-        </p>
-      </div>
-      <span v-if="report.scopeLabel" class="scope-badge">{{ report.scopeLabel }}</span>
-    </header>
-
-    <!-- 核心 KPI 指标带 -->
-    <section class="kpi-grid" aria-label="核心运营指标">
-      <div class="kpi-card primary">
-        <div class="kpi-label">门诊人次</div>
+    <section class="board-panel kpi-grid" aria-label="核心运营指标">
+      <div class="kpi">
+        <span>门诊人次</span>
         <strong class="kpi-value">{{ formatCount(s.totalVisits) }}</strong>
-        <div class="kpi-foot">
-          <span>结诊 {{ formatCount(s.finishedVisits) }}（{{ finishRate }}）</span>
-          <span>{{ formatDelta(s.visitDeltaPct) }}</span>
-        </div>
+        <small>结诊 {{ formatCount(s.finishedVisits) }} 人次</small>
       </div>
-
-      <div class="kpi-card">
-        <div class="kpi-label">净收金额</div>
-        <strong class="kpi-value">{{ formatFen(s.netRevenueFen) }}</strong>
-        <div class="kpi-foot">
-          <span>收款 {{ formatFen(s.grossRevenueFen) }}</span>
-          <span>退款 {{ formatFen(s.refundTotalFen) }}</span>
-        </div>
+      <div class="kpi revenue">
+        <span>净收金额</span>
+        <strong class="kpi-value"><span :style="{ '--chars': revenue.length }">{{ revenue }}</span></strong>
+        <small>退款 {{ formatFen(s.refundTotalFen) }}</small>
       </div>
-
-      <div class="kpi-card">
-        <div class="kpi-label">到诊率</div>
+      <div class="kpi">
+        <span>到诊率</span>
         <strong class="kpi-value">{{ arrivalRate }}</strong>
-        <div class="kpi-foot">
-          <span>实到 {{ formatCount(s.arrivedVisits) }} / 应到 {{ formatCount(s.scheduledVisits) }}</span>
-          <span>退号 {{ formatCount(s.cancelledVisits) }}</span>
-        </div>
+        <small>实到 {{ formatCount(s.arrivedVisits) }} 人</small>
       </div>
-
-      <div class="kpi-card">
-        <div class="kpi-label">爽约率</div>
+      <div class="kpi">
+        <span>爽约率</span>
         <strong class="kpi-value" :class="{ warn: s.noShowVisits > 0 }">{{ noShowRate }}</strong>
-        <div class="kpi-foot">
-          <span>爽约 {{ formatCount(s.noShowVisits) }} / 应到 {{ formatCount(s.scheduledVisits) }}</span>
-          <span>分母 0 时显示 —</span>
-        </div>
+        <small>爽约 {{ formatCount(s.noShowVisits) }} 人</small>
       </div>
-
-      <div class="kpi-card">
-        <div class="kpi-label">平均候诊时长</div>
-        <strong class="kpi-value">{{ formatMinutes(w.avgMinutes, w.sampleCount) }}</strong>
-        <div class="kpi-foot">
-          <span>P90：{{ formatMinutes(w.p90Minutes, w.sampleCount) }}</span>
-          <span>样本 {{ formatCount(w.sampleCount) }}</span>
-        </div>
+      <div class="kpi">
+        <span>平均候诊时长</span>
+        <strong class="kpi-value">{{ average.replace(' 分钟', '') }}<span v-if="average !== '—'"> 分钟</span></strong>
+        <small>P90 {{ formatMinutes(w.p90Minutes, w.sampleCount) }}</small>
       </div>
-
-      <div class="kpi-card">
-        <div class="kpi-label">退款异常</div>
-        <strong class="kpi-value" :class="{ danger: report.refunds.anomalyCount > 0 }">
-          {{ formatCount(report.refunds.anomalyCount) }} 项
+      <div class="kpi">
+        <span>退款异常</span>
+        <strong class="kpi-value" :class="{ alert: report.refunds.anomalyCount > 0 }">
+          {{ formatCount(report.refunds.anomalyCount) }} <span>项</span>
         </strong>
-        <div class="kpi-foot">
-          <span>金额 {{ formatFen(report.refunds.anomalyTotalFen) }}</span>
-          <span>总退款 {{ formatCount(report.refunds.refundCount) }} 笔</span>
+        <small>共退款 {{ formatCount(report.refunds.refundCount) }} 笔</small>
+      </div>
+    </section>
+
+    <div class="main-grid">
+      <TrendChart class="board-panel" :points="report.dailyTrend" />
+      <DepartmentRankPanel class="board-panel" :departments="report.departments" :doctors="report.doctors" />
+    </div>
+
+    <section v-if="buckets.length" class="board-panel bucket-card" aria-labelledby="bucket-heading">
+      <div class="bucket-head">
+        <h3 id="bucket-heading">候诊时长分布</h3>
+        <span>样本量 {{ formatCount(w.sampleCount) }}</span>
+      </div>
+      <div class="distribution">
+        <div v-if="underThirty !== null" class="wait-highlight">
+          <strong>{{ underThirty }}</strong>
+          <span>候诊不足 30 分钟</span>
+        </div>
+        <div class="distribution-chart">
+          <div class="segments" aria-hidden="true">
+            <div v-for="b in buckets" :key="b.label" class="segment" :class="{ sliver: b.share < 0.01 }"
+              :style="{width: b.share * 100 + '%'}" :title="b.label + ' · ' + formatCount(b.count) + ' 人次 · ' + b.percent">
+              <span v-if="b.share >= 0.08">{{ b.percent }}</span>
+            </div>
+          </div>
+          <ul class="bucket-legend">
+            <li v-for="b in buckets" :key="b.label">
+              <i aria-hidden="true"></i>
+              <span>{{ b.label }}</span>
+              <b>{{ formatCount(b.count) }}</b>
+              <small :class="{ 'on-bar': b.share >= 0.08 }">{{ b.percent }}</small>
+            </li>
+          </ul>
         </div>
       </div>
     </section>
 
-    <!-- 趋势 + 科室排名 -->
-    <div class="main-grid">
-      <div class="trend-col">
-        <TrendChart :points="report.dailyTrend" />
-
-        <!-- 候诊时长分布（仅在传入 buckets 时展示） -->
-        <section v-if="w.buckets && w.buckets.length" class="bucket-card" aria-labelledby="bucket-heading">
-          <div class="bucket-head">
-            <h3 id="bucket-heading">候诊时长分布</h3>
-            <small>样本量 {{ formatCount(w.sampleCount) }}</small>
-          </div>
-          <div class="bucket-list">
-            <div v-for="b in w.buckets" :key="b.label" class="bucket-row">
-              <span class="b-label">{{ b.label }}</span>
-              <svg class="b-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
-                <rect x="0" y="1" width="100" height="8" rx="4" fill="#eef2f6" />
-                <rect
-                  x="0"
-                  y="1"
-                  :width="b.count > 0 ? Math.max(3, (b.count / maxBucketCount) * 100) : 0"
-                  height="8"
-                  rx="4"
-                  fill="#0ea5e9"
-                />
-              </svg>
-              <strong class="b-count">{{ formatCount(b.count) }}</strong>
-            </div>
-          </div>
-        </section>
+    <details class="more">
+      <summary>统计口径与明细 <span>{{ report.scopeLabel }}</span></summary>
+      <div>
+        <span>结诊率 {{ finishRate }}</span>
+        <span>门诊人次 {{ formatDelta(s.visitDeltaPct) }}</span>
+        <span>应到 {{ formatCount(s.scheduledVisits) }} 人</span>
+        <span>退号 {{ formatCount(s.cancelledVisits) }} 人次</span>
+        <span>收款 {{ formatFen(s.grossRevenueFen) }}</span>
+        <span>异常退款 {{ formatFen(report.refunds.anomalyTotalFen) }}</span>
+        <span>候诊样本 {{ formatCount(w.sampleCount) }} 人次</span>
+        <span>更新于 {{ formatDateTime(report.generatedAt) }} · 每分钟更新</span>
+        <span>分母为零时比率显示为「—」</span>
       </div>
+    </details>
 
-      <DepartmentRankPanel :departments="report.departments" />
-    </div>
-
-    <!-- 医生工作量 -->
-    <DoctorWorkloadPanel :doctors="report.doctors" />
-
-    <!-- 药品消耗与退款异常 -->
     <DrugAndRefundPanel
       :drugs="report.drugs"
       :refunds="report.refunds"
@@ -151,187 +126,163 @@ const finishRate = computed(() => formatRate(s.value.finishedVisits, s.value.sch
 <style scoped>
 .ops-board {
   display: grid;
-  gap: 18px;
-  color: var(--night-title, #1e3547);
-  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--board-gap);
+  color: var(--text);
   min-width: 0;
   container: opsboard / inline-size;
+  --panel-title: clamp(18px, 1.45vw, 23px);
+  --panel-copy: clamp(14px, 1.05vw, 17px);
 }
-.board-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 20px 24px;
-  border-radius: 16px;
-  background: linear-gradient(120deg, #102a43, #174463);
-  color: #f0f9ff;
-}
-.head-title h2 {
-  margin: 0;
-  font-size: clamp(19px, 2vw, 26px);
-  color: #ffffff;
-  letter-spacing: 0.3px;
-}
-.period {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: #c6dfed;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  font-variant-numeric: tabular-nums;
-}
-.scope-badge {
-  font-size: 12px;
-  font-weight: 560;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: #ffffff1f;
-  color: #e0f2fe;
-  border: 1px solid #ffffff30;
+.board-panel {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--board-line);
+  border-radius: 15px;
+  padding: 18px var(--board-pad);
 }
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: 1fr 1.55fr 1.22fr 1.13fr 1.4fr 1.2fr;
+  padding: clamp(16px, 1.3cqi, 22px) 0;
 }
-.kpi-card {
-  background: var(--night-surface, #ffffff);
-  border: 1px solid var(--night-edge, #dde6ec);
-  border-radius: 14px;
-  padding: 16px;
-  display: grid;
-  gap: 6px;
+.kpi {
   min-width: 0;
+  padding: 0 clamp(16px, 2.1cqi, 38px);
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  color: var(--ink);
+  font-size: var(--panel-copy);
+  font-weight: 570;
+  overflow-wrap: anywhere;
 }
-.kpi-card.primary {
-  background: linear-gradient(135deg, #0b5d56, #0f766e);
-  border-color: #0b5d56;
-  color: #ecfdf5;
-}
-.kpi-card.primary .kpi-label,
-.kpi-card.primary .kpi-foot {
-  color: #ccfbf1;
-}
-.kpi-card.primary .kpi-value {
-  color: #ffffff;
-}
-.kpi-label {
-  font-size: 13px;
-  color: var(--night-copy, #526878);
-  font-weight: 560;
+.kpi + .kpi::before {
+  content: '';
+  position: absolute;
+  inset: 6px auto 6px 0;
+  border-left: 1px solid var(--board-line);
 }
 .kpi-value {
-  font-size: clamp(20px, 1.8vw, 28px);
-  line-height: 1.2;
-  color: var(--night-title, #102a43);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: break-word;
+  font-size: clamp(26px, 2.7cqi, 42px);
+  line-height: 1.22;
+  color: var(--board-title);
+  font-weight: 720;
+  letter-spacing: -.025em;
 }
-.kpi-value.warn {
-  color: var(--night-copy-amber, #b45309);
-}
-.kpi-value.danger {
-  color: var(--night-copy-red, #b91c1c);
-}
-.kpi-foot {
+.kpi-value span { font-size: .68em; letter-spacing: 0; white-space: nowrap }
+.kpi:first-child .kpi-value, .wait-highlight strong { color: var(--board-accent) }
+.kpi:first-child .kpi-value { font-weight: 760 }
+/* 较长金额按这列的可用宽度缩放，保留负号和两位小数。 */
+.revenue .kpi-value {
+  container-type: inline-size;
   display: flex;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  font-size: 11.5px;
-  color: var(--night-copy, #5c7080);
-  font-variant-numeric: tabular-nums;
-}
-.main-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.trend-col {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-}
-.bucket-card {
-  background: var(--night-surface, #ffffff);
-  border: 1px solid var(--night-edge, #dde6ec);
-  border-radius: 16px;
-  padding: 18px 20px;
-  display: grid;
-  gap: 12px;
-}
-.bucket-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-}
-.bucket-head h3 {
-  margin: 0;
-  font-size: 15px;
-  color: var(--night-title, #142d43);
-}
-.bucket-head small {
-  color: var(--night-subtle, #64748b);
-  font-size: 12px;
-}
-.bucket-list {
-  display: grid;
-  gap: 9px;
-}
-.bucket-row {
-  display: grid;
-  grid-template-columns: minmax(90px, 118px) minmax(0, 1fr) 52px;
-  gap: 10px;
   align-items: center;
-  font-size: 13px;
+  min-height: 1.32em;
+  font-size: clamp(24px, 2.5cqi, 40px);
+  line-height: 1.2;
 }
-.b-label {
-  color: var(--night-copy, #334e60);
+.revenue .kpi-value span { font-size: min(1em, 164cqi / var(--chars)); letter-spacing: inherit }
+.kpi-value.warn { color: var(--night-copy-amber, #b45309) }
+.kpi-value.alert { color: var(--red) }
+.kpi small { color: var(--text); font-size: .94em; font-weight: 450 }
+.main-grid { display: grid; grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr); gap: var(--board-gap) }
+.bucket-card { font-size: var(--panel-copy) }
+.bucket-head, .distribution, .bucket-legend, .bucket-legend li { display: flex; align-items: center }
+.bucket-head { justify-content: space-between; gap: 6px; flex-wrap: wrap }
+.bucket-head h3 { font-size: var(--panel-title); font-weight: 680; color: var(--board-title); line-height: 1.35 }
+.distribution { gap: 2.3cqi; margin-top: 10px }
+.wait-highlight {
+  flex: 0 0 17.5%;
+  min-width: max-content;
+  padding-right: 1.5cqi;
+  border-right: 1px solid var(--board-line);
+  display: grid;
+  gap: 4px;
 }
-.b-svg {
-  width: 100%;
-  height: 10px;
-  display: block;
+.wait-highlight strong { font-weight: 720; font-size: clamp(32px, 3.25cqi, 50px); line-height: 1.18; letter-spacing: -.03em }
+.distribution-chart { min-width: 0; flex: 1 }
+.segments { display: flex; height: 30px; border-radius: 8px; overflow: hidden; background: var(--well) }
+.segment, .bucket-legend li { --bucket: #00a8e6 }
+.segment:nth-child(2), .bucket-legend li:nth-child(2) { --bucket: #68cbf8 }
+.segment:nth-child(3), .bucket-legend li:nth-child(3) { --bucket: #84abe8 }
+.segment:nth-child(4), .bucket-legend li:nth-child(4) { --bucket: #114a86 }
+.segment {
+  background: var(--bucket);
+  color: #082949;
+  font-weight: 680;
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
 }
-.b-count {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  color: var(--night-title, #102a43);
+.segment + .segment:not(.sliver) { box-shadow: inset 2px 0 var(--surface) }
+.segment:nth-child(4) { color: white }
+.bucket-legend { justify-content: space-between; gap: 10px; list-style: none; padding: 0; margin-top: 15px; flex-wrap: wrap }
+.bucket-legend li { gap: .55em; font-size: .93em }
+.bucket-legend i { width: .95em; height: .95em; border-radius: 50%; background: var(--bucket); flex: none }
+.bucket-legend b { font-weight: 660; color: var(--board-title); font-size: 1.08em }
+.bucket-legend small { color: var(--text); font-size: .9em }
+.bucket-legend .on-bar { position: absolute; white-space: nowrap; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+.more { font-size: 14px; padding: 0 6px }
+.more summary { cursor: pointer; color: var(--board-accent); font-weight: 600 }
+.more summary span { margin-left: 10px; color: var(--text); font-weight: 400 }
+.more div { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px 24px }
+@container opsboard (max-width: 1120px) {
+  .kpi { padding-inline: 1.6cqi }
+  .bucket-legend li { gap: .4em; font-size: 13px }
 }
-
-@container opsboard (max-width: 1260px) {
+@container opsboard (max-width: 949px) {
+  .bucket-legend { display: grid; grid-template-columns: 1fr 1fr; margin-top: 10px }
+  .wait-highlight { flex-basis: 21% }
+  .main-grid { grid-template-columns: minmax(0, 1fr) }
   .kpi-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 1fr 1.25fr 1fr;
+    row-gap: 26px;
+    background: linear-gradient(var(--board-line),var(--board-line)) center / calc(100% - 6cqi) 1px no-repeat var(--surface);
   }
+  .kpi { padding-inline: 3cqi }
+  .kpi:nth-child(4)::before { display: none }
+  .kpi-value, .revenue .kpi-value { font-size: clamp(23px, 3.48cqi, 30px); line-height: 1.22 }
 }
-@container opsboard (max-width: 960px) {
-  .main-grid {
-    grid-template-columns: 1fr;
-  }
+@container opsboard (max-width: 779px) {
+  .distribution { display: grid; gap: 14px }
+  .wait-highlight { display: flex; align-items: baseline; gap: 12px; border: 0; padding: 0 }
+  .segments { height: 22px }
+  .segment span { display: none }
+  .bucket-legend .on-bar { position: static; clip-path: none; width: auto; height: auto }
 }
-@container opsboard (max-width: 600px) {
-  .kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .board-head {
-    padding: 16px;
-  }
+@container opsboard (max-width: 570px) {
+  .board-panel { border-radius: 12px; padding: 14px }
+  .kpi-grid { padding: 0; grid-template-columns: .95fr 1.05fr; gap: 0; background: var(--surface) }
+  .kpi { gap: 4px; padding: 14px 4cqi }
+  .kpi:nth-child(n+3) { border-top: 1px solid var(--board-line) }
+  .kpi:nth-child(odd)::before { display: none }
+  .kpi:nth-child(even)::before { display: block; inset-block: 16px }
+  .kpi-value, .revenue .kpi-value { font-size: clamp(20px, 5.7cqi, 26px) }
+  .revenue .kpi-value { font-size: clamp(17px, 5.4cqi, 26px) }
+  .kpi small { font-size: 12px }
+  .bucket-legend { grid-template-columns: 1fr; gap: 0 }
+  .bucket-legend li { font-size: 14px; padding-block: 7px }
+  .bucket-legend b { margin-left: auto }
+  .bucket-legend small { width: 4.5em; text-align: right }
+  .more summary span { display: block; margin: 4px 0 0; font-size: 13px }
 }
-@container opsboard (max-width: 380px) {
-  .kpi-grid {
-    grid-template-columns: 1fr;
-  }
+@media (min-width: 1000px) and (max-height: 960px) {
+  .board-panel { padding-block: 15px }
+  .ops-board { --panel-title: 20px; --panel-copy: 15px }
+  .distribution { margin-top: 8px }
+  .bucket-legend { margin-top: 12px }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .ops-board * {
-    transition-duration: 0.01s !important;
-    animation-duration: 0.01s !important;
-  }
+@media (min-width: 1000px) and (max-height: 850px) {
+  .ops-board { --panel-title: 18px; --panel-copy: 14px }
+  .board-panel { padding-block: clamp(9px, 5vh - 29px, 12px) }
+  .kpi { gap: 3px }
+  .kpi-value, .revenue .kpi-value { font-size: clamp(24px, 2.5cqi, 32px); min-height: 1.22em }
+  .distribution { margin-top: 6px }
+  .wait-highlight strong { font-size: 32px }
+  .segments { height: 24px }
+  .bucket-legend { margin-top: 8px; gap: 6px }
 }
 </style>

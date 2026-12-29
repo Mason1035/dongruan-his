@@ -5,7 +5,8 @@ import { api } from '../api'
 import TrajectoryPanel from './analytics/TrajectoryPanel.vue'
 import OperationsBoard from './analytics/OperationsBoard.vue'
 import type { OperationsReport } from './analytics/types'
-import { formatFen, formatMinutes } from './analytics/format'
+import DeskDateControls from '../desk/DeskDateControls.vue'
+import { formatDateTime, formatFen, formatMinutes } from './analytics/format'
 
 interface DayReport {
   day: string
@@ -31,6 +32,14 @@ const showingRange = ref(false)
 const loading = ref(false)
 const error = ref('')
 const stage = ref<HTMLElement>()
+const calendar = ref<HTMLDetailsElement>()
+function closeCalendar(event: FocusEvent | KeyboardEvent) {
+  const menu = calendar.value
+  if (!menu?.open) return
+  if (event instanceof FocusEvent && menu.contains(event.relatedTarget as Node | null)) return
+  if (event instanceof KeyboardEvent) menu.querySelector('summary')?.focus()
+  menu.open = false
+}
 const full = ref(false)
 const hours = computed(() => daily.value?.hourly.filter(row => row.arrived || row.started || row.refundFen || row.grossFen) || [])
 let request = 0
@@ -76,19 +85,43 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section ref="stage" class="reports" :aria-busy="loading">
-    <div class="controls">
-      <div role="group" aria-label="统计范围">
-        <button :aria-pressed="!showingRange && !showingDay" @click="showingRange=false; showingDay=false">近七日</button>
-        <button :aria-pressed="!showingRange && showingDay" @click="showingRange=false; showingDay=true">当日明细</button>
-        <button :aria-pressed="showingRange" @click="showingRange=true">区间分析</button>
+    <header class="board-head">
+      <div class="head-title">
+        <h1>{{ week?.title || '门诊运营分析' }}</h1>
+        <div class="report-meta">
+          <details v-if="!showingDay && !showingRange" ref="calendar" class="calendar"
+            @focusout="closeCalendar" @keydown.esc="closeCalendar">
+            <summary title="选择统计截止日期">
+              {{ week ? week.periodStart.replaceAll('-', '.') + ' — ' + week.periodEnd.replaceAll('-', '.') : h.day }}
+              <I name="ChevronDown" :size="15" />
+            </summary>
+            <div class="calendar-pop">
+              <span>统计截止日期</span>
+              <div class="day-tools"><DeskDateControls /></div>
+            </div>
+          </details>
+          <div v-else class="day-tools"><DeskDateControls /></div>
+          <span v-if="showingRange">可查询连续 1 至 31 天</span>
+          <span v-else-if="week" class="updated" :class="{ stale: error }"
+            :title="formatDateTime(week.generatedAt) + ' · 每分钟更新'">
+            <i aria-hidden="true"></i>{{ error ? '上次更新' : '更新于' }} {{ formatDateTime(week.generatedAt).slice(-5) }}
+          </span>
+        </div>
       </div>
-      <small v-if="showingRange">可查询连续 1 至 31 天</small>
-      <small v-else>{{ showingDay?'统计日':'截至' }} {{ h.day }} · 每分钟更新</small>
-      <button v-if="!showingRange" class="secondary" @click="load" :disabled="loading" aria-label="刷新报表"><I name="RefreshCw" :size="16" />刷新</button>
-      <button v-if="canExpand" class="secondary" @click="fullscreen">
-        <I :name="full?'Minimize2':'Maximize2'" :size="16" />{{ full?'退出全屏':'全屏' }}
-      </button>
-    </div>
+      <div class="controls">
+        <div role="group" aria-label="统计范围">
+          <button :aria-pressed="!showingRange && !showingDay" @click="showingRange=false; showingDay=false">近七日</button>
+          <button :aria-pressed="!showingRange && showingDay" @click="showingRange=false; showingDay=true">当日明细</button>
+          <button :aria-pressed="showingRange" @click="showingRange=true">区间分析</button>
+        </div>
+        <button v-if="!showingRange" class="tool" @click="load" :disabled="loading" aria-label="刷新报表" title="刷新报表">
+          <I name="RefreshCw" :size="20" />
+        </button>
+        <button v-if="canExpand" class="tool" @click="fullscreen" :aria-label="full?'退出全屏':'全屏'" :title="full?'退出全屏':'全屏'">
+          <I :name="full?'Minimize2':'Maximize2'" :size="20" />
+        </button>
+      </div>
+    </header>
     <TrajectoryPanel v-if="showingRange" :day="h.day" />
     <p v-else-if="error" role="alert" class="warning">{{ error }} {{ week?'当前保留上次成功读取的数据。':'' }}</p>
     <p v-else-if="!week" role="status">正在汇总门诊与收退款流水…</p>
@@ -123,13 +156,114 @@ onBeforeUnmount(() => {
   </section>
 </template>
 <style scoped>
-.reports,.daily{display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr);align-content:start}
-.reports:fullscreen{overflow:auto;padding:20px;background:var(--bg,#f2f7f7)}
-.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.controls div{display:flex;background:var(--night-well, #e3edec);padding:4px;border-radius:12px}
-.controls div button{font-weight:600;border-radius:9px;padding:9px 16px;color:var(--night-copy, #536b70)}
-.controls div button[aria-pressed=true]{background:var(--night-surface, white);color:var(--teal);box-shadow:0 1px 4px #11365515}
-.controls small{margin-right:auto}
+.reports, .daily {
+  display: grid;
+  gap: var(--board-gap);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.reports {
+  container: reports / inline-size;
+  --board-gap: clamp(14px, min(1.25vw, 1.95vh), 22px);
+  --board-title: var(--night-title, #0d2942);
+  --board-line: var(--night-edge, #dae3ec);
+  --board-accent: var(--night-copy-mint, #007368);
+  --board-fill: var(--night-tint-mint, #e4f6f1);
+  --board-pad: clamp(16px, 1.5vw, 26px);
+  font-variant-numeric: tabular-nums;
+}
+.reports:fullscreen { overflow: auto; padding: var(--board-gap); background: var(--paper) }
+.board-head, .report-meta, .day-tools, .calendar summary, .updated, .controls, .controls [role=group] {
+  display: flex;
+  align-items: center;
+}
+.board-head {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 2px 8px;
+}
+.head-title h1 { font-size: clamp(25px, 2.45cqi, 36px); font-weight: 720; color: var(--board-title); line-height: 1.3 }
+.report-meta { margin-top: 5px; gap: 4px 20px; flex-wrap: wrap; color: var(--text); font-size: clamp(14px, 1.2cqi, 17px) }
+.calendar { position: relative }
+.calendar summary { cursor: pointer; list-style: none; gap: 5px; font-weight: 500; min-height: 26px }
+.calendar summary::-webkit-details-marker { display: none }
+.calendar summary:hover, .calendar[open] summary { color: var(--board-accent) }
+.calendar-pop {
+  position: absolute;
+  inset: calc(100% + 6px) auto auto 0;
+  z-index: 5;
+  padding: 14px;
+  border: 1px solid var(--board-line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--menu-shadow);
+  font-size: 14px;
+}
+.calendar-pop .day-tools { margin-top: 8px }
+.day-tools { gap: 8px; white-space: nowrap }
+.updated { gap: 9px; font-size: 0.95em }
+.updated i { width: 8px; height: 8px; background: var(--success); border-radius: 50% }
+.updated.stale i { background: var(--warning) }
+.controls { gap: 12px }
+.controls [role=group], .controls .tool {
+  height: 44px;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--board-line);
+  border-radius: 8px;
+}
+.controls [role=group] { margin-right: 8px }
+.controls [role=group] button {
+  position: relative;
+  height: 100%;
+  min-width: 6.4em;
+  border-radius: 5px;
+  color: var(--ink);
+  font-size: clamp(14px, 1.2cqi, 17px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.controls [aria-pressed=false] + [aria-pressed=false]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 1.2em;
+  border-left: 1px solid var(--board-line);
+}
+.controls .tool { width: 46px; color: var(--text) }
+.controls button:enabled:hover { color: var(--board-accent); background: var(--board-fill) }
+.controls [role=group] button[aria-pressed=true] { background: #007368; color: white }
+.controls :focus-visible, .calendar summary:focus-visible { outline: 2px solid var(--action); outline-offset: 2px }
+@media (min-width: 1000px) and (max-height: 960px) {
+  .reports { --board-gap: 16px }
+  .board-head { padding-block: 0 }
+}
+@media (min-width: 1000px) and (max-height: 850px) {
+  .reports { --board-gap: clamp(8px, 5vh - 28px, 12px); --board-pad: 16px }
+  .head-title h1 { font-size: 26px }
+  .report-meta { margin-top: 2px }
+}
+@container reports (max-width: 890px) {
+  .board-head { padding: 0 }
+  .report-meta { column-gap: 10px }
+  .controls { gap: 8px }
+  .controls [role=group] { margin: 0 }
+  .controls [role=group] button { min-width: 5.5em }
+}
+@container reports (max-width: 730px) {
+  .controls { width: 100% }
+  .controls [role=group] { flex: 1; height: 52px }
+  .controls [role=group] button { min-width: 0; flex: 1 }
+  .controls .tool { width: 44px }
+}
+@container reports (max-width: 365px) {
+  .report-meta { font-size: 13px }
+  .calendar-pop { padding: 10px }
+  .controls { gap: 5px }
+  .controls [role=group] button { font-size: 13px; min-width: fit-content; padding-inline: 2px }
+}
 .figures{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
 .figures>div{display:grid;gap:10px;padding:18px;background:var(--night-surface, white);border-radius:15px;border:1px solid var(--line)}
 .figures strong{font-size:24px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -137,5 +271,4 @@ onBeforeUnmount(() => {
 .time-table{overflow:auto}
 .time-table table{width:100%;white-space:nowrap}
 .time-table :is(th,td){text-align:right;padding:12px;font-variant-numeric:tabular-nums}
-@media(max-width:650px){.controls small{order:4;flex-basis:100%}.controls div{margin-right:auto}.controls div{max-width:100%;flex-wrap:wrap}.controls div button{padding:8px;min-height:44px}.controls>.secondary{padding:8px}.controls{gap:6px}}
 </style>

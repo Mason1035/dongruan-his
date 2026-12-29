@@ -15,7 +15,7 @@ const props=defineProps<{page:Nav; allow:(keys:string[])=>Promise<boolean>}>()
 const h=useHis(), router=useRouter(), route=useRoute()
 const admin=portal==='admin'
 const actor=h.board.actor
-const campus = computed(() => admin && actor.account !== 'ROOT' && props.page.key !== 'guide')
+const campus = computed(() => admin && actor.account !== 'ROOT' && props.page.key !== 'guide' && props.page.key !== 'insights')
 const modifier=/Mac/.test(navigator.platform)?'⌘':'Ctrl'
 const key='dr-ui-'+portal+'-'+actor.account+'-'
 const list=visible(h.role).filter(n=>!['assistant-config','governance'].includes(n.key)||actor.account==='ROOT')

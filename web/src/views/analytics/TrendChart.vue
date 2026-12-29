@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { trendScale } from './scale'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import type { DailyOperationPoint } from './types'
 import { formatCount, formatFen, formatMinutes, shortDay } from './format'
 
@@ -21,12 +21,7 @@ watch(
   { immediate: true },
 )
 
-const width = 640
-const height = 220
-const pad = { top: 20, right: 20, bottom: 32, left: 76 }
-const innerW = width - pad.left - pad.right
-const innerH = height - pad.top - pad.bottom
-
+const gradient = useId()
 const values = computed(() =>
   props.points.map((p) => {
     if (metric.value === 'visits') return Math.max(0, p.visits)
@@ -42,21 +37,16 @@ const secondaryValues = computed(() =>
 const scale = computed(() => trendScale(values.value, secondaryValues.value, metric.value === 'visits'))
 const hasPoints = computed(() => scale.value.segments.length > 0)
 
-const xAt = (i: number) => {
-  const n = props.points.length
-  if (n <= 1) return pad.left + innerW / 2
-  return pad.left + (i / (n - 1)) * innerW
-}
-
-const yAt = (v: number) => pad.top + innerH - scale.value.fraction(v) * innerH
-
+// SVG 和交互层共用同一百分比坐标系，标签和圆点不随图形拉伸。
+const xAt = (i: number) => props.points.length <= 1 ? 50 : i * 100 / (props.points.length - 1)
+const yAt = (v: number) => (1 - scale.value.fraction(v)) * 100
 const primaryColor = computed(() =>
-  metric.value === 'visits' ? '#0f766e' : metric.value === 'revenue' ? '#1d4ed8' : '#b45309',
+  metric.value === 'visits' ? 'var(--board-accent)' : metric.value === 'revenue' ? 'var(--night-copy-blue, #1d4ed8)' : 'var(--night-copy-amber, #b45309)',
 )
 
 const paths = computed(() => scale.value.segments.map(({ start, values: pts }) => {
-  const line = pts.map((v, i) => (i === 0 ? 'M' : 'L') + xAt(start + i).toFixed(1) + ' ' + yAt(v).toFixed(1)).join(' ')
-  const zero = yAt(0).toFixed(1)
+  const line = pts.map((v, i) => (i === 0 ? 'M' : 'L') + xAt(start + i).toFixed(3) + ' ' + yAt(v).toFixed(3)).join(' ')
+  const zero = yAt(0).toFixed(3)
   const area = line + ' L' + xAt(start + pts.length - 1) + ' ' + zero + ' L' + xAt(start) + ' ' + zero + ' Z'
   return {line,area}
 }))
@@ -64,7 +54,7 @@ const linePath = computed(() => paths.value.map(p => p.line).join(' '))
 const areaPath = computed(() => paths.value.map(p => p.area).join(' '))
 const ticks = computed(() => scale.value.ticks.map(value => ({
   value, y: yAt(value),
-  label: metric.value === 'revenue' ? '¥' + value.toLocaleString('zh-CN', {maximumFractionDigits:2, notation: Math.abs(value) >= 100000 ? 'compact' : 'standard'})
+  label: metric.value === 'revenue' ? (value < 0 ? '-¥' : '¥') + Math.abs(value).toLocaleString('zh-CN', {maximumFractionDigits:2, notation: Math.abs(value) >= 100000 ? 'compact' : 'standard'})
     : metric.value === 'wait' ? value + '分' : String(value),
 })))
 
@@ -90,52 +80,35 @@ const activeSummary = computed(() => {
   if (!p) return '暂无趋势数据'
   return `${p.day}：门诊 ${formatCount(p.visits)} 人次，实到 ${formatCount(p.arrivedVisits)} 人次，爽约 ${formatCount(p.noShowVisits)} 人次，净收 ${formatFen(p.netRevenueFen)}，平均候诊 ${formatMinutes(p.avgWaitMinutes)}`
 })
+const activeValue = computed(() => {
+  const point = activePoint.value
+  if (!point) return '—'
+  if (metric.value === 'revenue') return formatFen(point.netRevenueFen)
+  if (metric.value === 'wait') return formatMinutes(point.avgWaitMinutes)
+  return formatCount(point.visits) + ' 人次'
+})
+const axisWidth = computed(() => Math.max(3, ...ticks.value.map(t => t.label.length)) + 1 + 'ch')
 </script>
 
 <template>
-  <section class="panel-card" aria-labelledby="trend-heading">
-    <div class="card-head">
-      <div>
-        <h3 id="trend-heading">每日运行趋势</h3>
-        <p class="sub">使用方向键或悬停查看逐日指标</p>
-      </div>
+  <section class="trend-panel" :data-metric="metric" aria-labelledby="trend-heading">
+    <div class="trend-head">
+      <h3 id="trend-heading">每日运行趋势</h3>
       <div class="metric-tabs" role="group" aria-label="切换趋势指标">
-        <button
-          type="button"
-          :aria-pressed="metric === 'visits'"
-          :class="{ on: metric === 'visits' }"
-          @click="metric = 'visits'"
-        >
-          门诊人次
-        </button>
-        <button
-          type="button"
-          :aria-pressed="metric === 'revenue'"
-          :class="{ on: metric === 'revenue' }"
-          @click="metric = 'revenue'"
-        >
-          净收金额
-        </button>
-        <button
-          type="button"
-          :aria-pressed="metric === 'wait'"
-          :class="{ on: metric === 'wait' }"
-          @click="metric = 'wait'"
-        >
-          候诊时长
-        </button>
+        <button type="button" :aria-pressed="metric === 'visits'" @click="metric = 'visits'">门诊人次</button>
+        <button type="button" :aria-pressed="metric === 'revenue'" @click="metric = 'revenue'">净收金额</button>
+        <button type="button" :aria-pressed="metric === 'wait'" @click="metric = 'wait'">候诊时长</button>
       </div>
     </div>
 
     <div v-if="!hasPoints" class="empty-state" role="status">
       {{ metric === 'wait' ? '本期还没有已接诊的候诊样本' : '当前周期暂无每日运行数据' }}
     </div>
-
     <template v-else>
       <div
         class="chart-stage"
-        role="slider"
-        tabindex="0"
+        :style="{ '--series': primaryColor, marginLeft: axisWidth }"
+        role="slider" tabindex="0"
         aria-label="逐日查看运营趋势，按左右方向键切换日期"
         :aria-valuemin="1"
         :aria-valuemax="points.length"
@@ -145,197 +118,154 @@ const activeSummary = computed(() => {
         @pointerdown="handlePointer"
         @keydown.left.prevent="stepKey(-1)"
         @keydown.right.prevent="stepKey(1)"
+        @keydown.home.prevent="activeIdx = 0"
+        @keydown.end.prevent="activeIdx = points.length - 1"
       >
-        <svg :viewBox="`0 0 ${width} ${height}`" class="trend-svg" role="img" :aria-label="activeSummary">
-          <!-- Grid & Y labels -->
-          <g v-for="t in ticks" :key="t.y">
-            <line
-              :x1="pad.left"
-              :x2="width - pad.right"
-              :y1="t.y"
-              :y2="t.y"
-               :stroke="t.value === 0 ? '#82979e' : '#e2e8f0'"
-              :stroke-dasharray="t.value === 0 ? 'none' : '3 4'" 
-            />
-            <text :x="pad.left - 8" :y="t.y + 4" text-anchor="end" class="axis-label">
-              {{ t.label }}
-            </text>
-          </g>
-
-          <!-- Arrived bars in visits mode -->
-          <g v-if="metric === 'visits'">
-            <rect
-              v-for="(p, i) in points"
-              :key="`bar-${p.day}`"
-              :x="xAt(i) - 8"
-              :y="yAt(p.arrivedVisits)"
-              width="16"
-              :height="Math.max(0, pad.top + innerH - yAt(p.arrivedVisits))"
-              rx="3"
-              fill="#99f6e4"
-              opacity="0.7"
-            />
-          </g>
-
-          <!-- Area + primary line -->
-          <path :d="areaPath" :fill="primaryColor" opacity="0.1" />
-          <path
-            :d="linePath"
-            fill="none"
-            :stroke="primaryColor"
-            stroke-width="2.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-
-          <!-- Active guideline -->
-          <line
-            v-if="activeIdx >= 0"
-            :x1="xAt(activeIdx)"
-            :x2="xAt(activeIdx)"
-            :y1="pad.top"
-            :y2="pad.top + innerH"
-            :stroke="primaryColor"
-            stroke-dasharray="4 3"
-            opacity="0.55"
-          />
-
-          <!-- Points & X labels -->
-          <g v-for="(p, i) in points" :key="p.day">
-            <circle v-if="values[i] != null"
-              :cx="xAt(i)"
-              :cy="yAt(values[i] ?? 0)"
-              :r="i === activeIdx ? 6 : 3.6"
-              :fill="i === activeIdx ? '#ffffff' : primaryColor"
-              :stroke="primaryColor"
-              :stroke-width="i === activeIdx ? 3 : 1.5"
-            />
-            <text
-              v-if="points.length <= 10 || i % Math.ceil(points.length / 8) === 0 || i === points.length - 1"
-              :x="xAt(i)"
-              :y="height - 10"
-              text-anchor="middle"
-              class="axis-label"
-              :class="{ bold: i === activeIdx }"
-            >
-              {{ shortDay(p.day) }}
-            </text>
-          </g>
+        <div v-for="tick in ticks" :key="tick.value" class="guide" :class="{ zero: tick.value === 0 }"
+          :style="{ top: tick.y + '%' }" aria-hidden="true">
+          <span>{{ tick.label }}</span>
+        </div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient :id="gradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--shade, var(--series))" stop-opacity=".22" />
+              <stop offset="100%" stop-color="var(--shade, var(--series))" stop-opacity=".025" />
+            </linearGradient>
+          </defs>
+          <path :d="areaPath" :fill="'url(#' + gradient + ')'" />
+          <path :d="linePath" fill="none" stroke="var(--series)" stroke-width="3" vector-effect="non-scaling-stroke"
+            stroke-linecap="round" stroke-linejoin="round" />
         </svg>
+        <div v-for="(p, i) in points" :key="p.day" class="mark" :class="{ active: i === activeIdx }"
+          :style="{ '--x': xAt(i) + '%', '--y': (values[i] == null ? 50 : yAt(values[i] ?? 0)) + '%' }" aria-hidden="true">
+          <i v-if="values[i] != null" class="point"></i>
+          <span v-if="i === activeIdx" class="readout">{{ activeValue }}</span>
+          <span v-if="points.length <= 10 || i % Math.ceil(points.length / 8) === 0 || i === points.length - 1"
+            class="day-label" :class="{ alternate: i % 2 && i !== points.length - 1 }">{{ shortDay(p.day) }}</span>
+        </div>
       </div>
 
       <div v-if="activePoint" class="detail-strip" aria-live="polite">
-        <span class="day-pill">{{ activePoint.day }}</span>
-        <span>门诊 <b>{{ formatCount(activePoint.visits) }}</b></span>
+        <time :datetime="activePoint.day">{{ shortDay(activePoint.day).replace('/', ' 月 ') }} 日</time>
+        <span v-if="metric !== 'visits'">门诊 <b>{{ formatCount(activePoint.visits) }}</b></span>
         <span>实到 <b>{{ formatCount(activePoint.arrivedVisits) }}</b></span>
         <span>爽约 <b>{{ formatCount(activePoint.noShowVisits) }}</b></span>
-        <span>净收 <b>{{ formatFen(activePoint.netRevenueFen) }}</b></span>
-        <span>均候诊 <b>{{ formatMinutes(activePoint.avgWaitMinutes) }}</b></span>
+        <span v-if="metric !== 'revenue'">净收 <b>{{ formatFen(activePoint.netRevenueFen) }}</b></span>
+        <span v-if="metric !== 'wait'">候诊 <b>{{ formatMinutes(activePoint.avgWaitMinutes) }}</b></span>
       </div>
     </template>
   </section>
 </template>
 
 <style scoped>
-.panel-card {
-  background: var(--night-surface, #ffffff);
-  border: 1px solid var(--night-edge, #dde6ec);
-  border-radius: 16px;
-  padding: 20px;
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-}
-.card-head {
+.trend-panel {
+  container: trend / inline-size;
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  --tooltip: var(--night-well, #0b2a44);
 }
-h3 {
-  margin: 0;
-  font-size: 16px;
-  color: var(--night-title, #142d43);
-}
-.sub {
-  margin: 3px 0 0;
-  font-size: 12.5px;
-  color: var(--night-copy, #5c7080);
-}
-.metric-tabs {
-  display: inline-flex;
-  background: var(--night-tint-blue, #f1f5f9);
-  border-radius: 9px;
-  padding: 3px;
-  gap: 2px;
-  flex-wrap: wrap;
-}
+.trend-panel[data-metric=visits] { --shade: var(--night-copy-mint, #19c7aa) }
+.trend-head, .metric-tabs, .detail-strip { display: flex; align-items: center }
+.trend-head { justify-content: space-between; gap: 8px; flex-wrap: wrap }
+.trend-head h3 { color: var(--board-title); font-weight: 680; font-size: var(--panel-title) }
+.metric-tabs { gap: clamp(16px, 4cqi, 36px) }
 .metric-tabs button {
-  min-height: 30px;
-  padding: 0 11px;
-  border-radius: 7px;
-  font-size: 12.5px;
-  color: var(--night-copy, #475569);
+  min-height: 38px;
+  border-bottom: 3px solid transparent;
+  color: var(--text);
+  font-size: var(--panel-copy);
   font-weight: 540;
+}
+.metric-tabs button:hover, .metric-tabs [aria-pressed=true] { color: var(--board-accent) }
+.metric-tabs [aria-pressed=true] { border-color: currentColor; font-weight: 680 }
+.empty-state { flex: 1; display: grid; place-items: center; min-height: 210px }
+.chart-stage {
+  flex: 1;
+  min-height: 190px;
+  margin: 57px max(24px, 4.4%) 46px 0;
+  position: relative;
+  font-size: clamp(12px, 2.45cqi, 16px);
+  color: var(--text);
+  cursor: crosshair;
+  user-select: none;
+  touch-action: pan-y;
+}
+.chart-stage:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 7px }
+.chart-stage > * { position: absolute; pointer-events: none }
+.chart-stage svg { inset: 0; width: 100%; height: 100%; overflow: visible }
+.guide { width: 100%; border-top: 1px dashed var(--board-line) }
+.guide.zero { border-top: 1px solid var(--night-edge, #c2cfdb) }
+.guide span { position: absolute; right: calc(100% + 9px); transform: translateY(-50%); white-space: nowrap }
+.mark { left: var(--x); top: 0; height: 100% }
+.mark.active { z-index: 1; --tip-top: var(--y) }
+.mark.active::before {
+  content: '';
+  position: absolute;
+  height: 100%;
+  border-left: 1px dashed var(--series);
+  opacity: .75;
+}
+.point {
+  position: absolute;
+  top: var(--y);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+  background: var(--series);
+}
+.active .point { width: 18px; height: 18px; border: 4px solid var(--series); background: var(--surface) }
+.readout {
+  position: absolute;
+  top: var(--tip-top);
+  transform: translate(clamp(10px - 100%, -1 * var(--x), -8px), calc(-100% - 21px));
+  padding: 4px 12px;
+  color: white;
+  background: var(--tooltip);
+  border-radius: 6px;
+  font-weight: 640;
   white-space: nowrap;
 }
-.metric-tabs button.on {
-  background: var(--night-surface, #ffffff);
-  color: var(--night-copy-mint, #0f766e);
-  font-weight: 640;
-  box-shadow: 0 1px 2px #0f172a18;
+.mark.active::after {
+  content: '';
+  position: absolute;
+  top: var(--tip-top);
+  transform: translate(-50%, -21px);
+  border: 6px solid transparent;
+  border-top-color: var(--tooltip);
 }
-.chart-stage {
-  border-radius: 10px;
-  outline-offset: 4px;
-}
-.trend-svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: 280px;
-}
-.axis-label {
-  font-size: 11px;
-  fill: #64748b;
-  font-variant-numeric: tabular-nums;
-}
-.axis-label.bold {
-  fill: #0f172a;
-  font-weight: 700;
-}
+.day-label { position: absolute; top: calc(100% + 8px); transform: translateX(-50%); white-space: nowrap }
+.active .day-label { color: var(--board-title); font-weight: 720 }
 .detail-strip {
-  display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: center;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--night-well, #f4f8fa);
-  font-size: 13px;
-  color: var(--night-copy, #334e60);
-  font-variant-numeric: tabular-nums;
+  gap: 6px 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  justify-content: space-between;
+  font-size: clamp(13px, 2.3cqi, 16px);
 }
-.day-pill {
-  font-weight: 660;
-  color: var(--night-copy-mint, #0f766e);
-  background: var(--night-tint-mint, #e1f5f2);
-  padding: 2px 8px;
-  border-radius: 6px;
+.detail-strip time { background: var(--board-fill); color: var(--board-accent); padding: 4px 12px; border-radius: 7px; font-weight: 650 }
+.detail-strip b { color: var(--board-title); font-weight: 650; white-space: nowrap }
+@container trend (max-width: 460px) {
+  .trend-head { align-items: start; flex-direction: column; gap: 3px }
+  .metric-tabs { width: 100%; justify-content: space-between }
+  .metric-tabs button { min-height: 44px }
+  .mark.active { --tip-top: 0% }
+  .chart-stage { margin-top: 55px; min-height: 165px; margin-bottom: 38px }
+  .point { width: 8px; height: 8px }
+  .active .point { width: 14px; height: 14px; border-width: 3px }
+  .detail-strip { display: grid; grid-template-columns: auto auto; column-gap: 6px; font-size: 13px }
+  .detail-strip time { grid-column: 1 / -1; justify-self: start }
 }
-.empty-state {
-  min-height: 180px;
-  display: grid;
-  place-items: center;
-  color: var(--night-subtle, #64748b);
-  background: var(--night-well, #f8fafc);
-  border-radius: 12px;
-  font-size: 14px;
+@container trend (max-width: 357px) {
+  .day-label.alternate { visibility: hidden }
 }
-@media (pointer: coarse) {
-  .metric-tabs button {
-    min-height: 40px;
-  }
+@media (min-width: 1000px) and (max-height: 960px) {
+  .chart-stage { min-height: 166px; margin-block: 54px 40px }
+  .detail-strip { padding-top: 10px }
+}
+@media (min-width: 1000px) and (max-height: 850px) {
+  .chart-stage { min-height: clamp(124px, 36vh - 144px, 144px); margin-block: 49px 36px }
+  .detail-strip { padding-top: 8px }
 }
 </style>

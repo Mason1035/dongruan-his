@@ -11,6 +11,7 @@ const props = defineProps<{
 
 const sortKey = ref<ColKey>('visits')
 const sortDesc = ref(true)
+const sortDirection = computed(() => sortDesc.value ? 'descending' : 'ascending')
 
 function toggleSort(key: ColKey) {
   if (sortKey.value === key) {
@@ -31,15 +32,7 @@ const rows = computed(() => {
 </script>
 
 <template>
-  <section class="panel-card" aria-labelledby="doc-heading">
-    <div class="card-head">
-      <div>
-        <h3 id="doc-heading">医生工作量明细</h3>
-        <p class="sub">点击表头切换升序/降序，窄屏可左右滑动查看完整列</p>
-      </div>
-      <span class="count-chip">{{ rows.length }} 位医生</span>
-    </div>
-
+  <section class="workload" aria-label="医生工作量明细">
     <div v-if="!rows.length" class="empty-state" role="status">
       暂无医生工作量记录
     </div>
@@ -51,13 +44,13 @@ const rows = computed(() => {
           <tr>
             <th scope="col">医生</th>
             <th scope="col">所属科室</th>
-            <th scope="col" class="num">
+            <th scope="col" class="num" :aria-sort="sortKey === 'visits' ? sortDirection : undefined">
               <button type="button" class="sort-btn" @click="toggleSort('visits')">
                 门诊人次
                 <span aria-hidden="true">{{ sortKey === 'visits' ? (sortDesc ? '↓' : '↑') : '' }}</span>
               </button>
             </th>
-            <th scope="col" class="num">
+            <th scope="col" class="num" :aria-sort="sortKey === 'finishedVisits' ? sortDirection : undefined">
               <button type="button" class="sort-btn" @click="toggleSort('finishedVisits')">
                 完诊率
                 <span aria-hidden="true">{{
@@ -65,7 +58,7 @@ const rows = computed(() => {
                 }}</span>
               </button>
             </th>
-            <th scope="col" class="num">
+            <th scope="col" class="num" :aria-sort="sortKey === 'noShowVisits' ? sortDirection : undefined">
               <button type="button" class="sort-btn" @click="toggleSort('noShowVisits')">
                 爽约
                 <span aria-hidden="true">{{
@@ -73,7 +66,7 @@ const rows = computed(() => {
                 }}</span>
               </button>
             </th>
-            <th scope="col" class="num">
+            <th scope="col" class="num" :aria-sort="sortKey === 'avgWaitMinutes' ? sortDirection : undefined">
               <button type="button" class="sort-btn" @click="toggleSort('avgWaitMinutes')">
                 平均候诊
                 <span aria-hidden="true">{{
@@ -81,7 +74,7 @@ const rows = computed(() => {
                 }}</span>
               </button>
             </th>
-            <th scope="col" class="num">
+            <th scope="col" class="num" :aria-sort="sortKey === 'netRevenueFen' ? sortDirection : undefined">
               <button type="button" class="sort-btn" @click="toggleSort('netRevenueFen')">
                 关联净收
                 <span aria-hidden="true">{{
@@ -114,52 +107,44 @@ const rows = computed(() => {
 </template>
 
 <style scoped>
-.panel-card {
-  background: var(--night-surface, #ffffff);
-  border: 1px solid var(--night-edge, #dde6ec);
-  border-radius: 16px;
-  padding: 20px;
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-}
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-h3 {
-  margin: 0;
-  font-size: 16px;
-  color: var(--night-title, #142d43);
-}
-.sub {
-  margin: 3px 0 0;
-  font-size: 12.5px;
-  color: var(--night-copy, #5c7080);
-}
-.count-chip {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--night-well, #eff6ff);
-  color: var(--night-copy-blue, #1e40af);
-}
+.workload { min-width: 0 }
+.workload .sort-btn:focus-visible { outline-offset: -1px }
 .table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  border-radius: 10px;
-  border: 1px solid var(--night-edge, #e6edf2);
+  overflow: auto;
+  max-height: calc(39px + 6 * var(--rank-row));
+  scrollbar-width: thin;
 }
-.workload-table {
-  width: 100%;
-  min-width: 620px;
-  border-collapse: collapse;
-  font-size: 13.5px;
+.workload-table { min-width: 400px; width: 100% }
+.workload-table :is(th, td) {
+  text-align: left;
+  padding: 1px 4px;
+  line-height: 1.2;
+  height: var(--rank-row);
+  border-bottom: 1px solid var(--line);
 }
+.workload-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 38px;
+  background: var(--surface);
+  font-weight: 600;
+  padding-block: 4px;
+}
+.workload-table :is(th,td):first-child {
+  position: sticky;
+  left: 0;
+  padding-left: 0;
+  background: var(--surface);
+  box-shadow: 1px 0 var(--line);
+}
+.workload-table th:first-child { z-index: 3 }
+.workload-table :is(th,td):last-child { padding-right: 0 }
+.workload-table td small { display: block; margin-left: 0; line-height: 1.2 }
+@container ranking (max-width: 490px) {
+  .workload-table :is(th,td) { font-size: 12px; padding-inline: 3px }
+}
+.workload-table .num { text-align: right; white-space: nowrap }
 caption {
   position: absolute;
   width: 1px;
@@ -167,29 +152,10 @@ caption {
   overflow: hidden;
   clip-path: inset(50%);
 }
-th,
-td {
-  padding: 11px 12px;
-  border-bottom: 1px solid var(--night-edge, #eef2f6);
-  text-align: left;
-  vertical-align: middle;
-}
-th {
-  background: var(--night-well, #f5f8fb);
-  color: var(--night-copy, #425a6e);
-  font-weight: 600;
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .sort-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   font-weight: 600;
   color: inherit;
   min-height: 28px;
@@ -202,21 +168,20 @@ th {
 }
 .doc-cell strong {
   color: var(--night-title, #142d43);
-  margin-right: 6px;
+  display: block;
 }
 .doc-cell small {
   color: var(--night-subtle, #64748b);
   font-size: 12px;
 }
 .dept-cell {
-  max-width: 240px;
+  min-width: 4.7em;
   white-space: normal;
   overflow-wrap: break-word;
   line-height: 1.4;
   color: var(--night-copy, #334e60);
 }
 .ratio {
-  display: block;
   font-size: 11px;
   color: var(--night-subtle, #64748b);
 }

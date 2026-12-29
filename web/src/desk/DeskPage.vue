@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue'
 import { useHis, type Nav } from '../store'
-import { addDay } from '../utils'
+import DeskDateControls from './DeskDateControls.vue'
 import type { Jump } from './workspace'
 import { portal } from '../api'
 import CardReader from '../views/CardReader.vue'
@@ -27,20 +27,16 @@ const props = defineProps<{ page:Nav; jump?:Jump }>()
 const emit=defineEmits<{consumed:[]}>()
 const h=useHis()
 const admin=portal==='admin'
-const dates = computed(() => ['operations','insights','schedule','trace','log','queue','billing','clinic','tests','pharmacy'].includes(props.page.key))
+const dates = computed(() => ['operations','schedule','trace','log','queue','billing','clinic','tests','pharmacy'].includes(props.page.key))
 function register(){ h.openRegistration(0, h.day<h.today ? h.today : h.day) }
 </script>
 <template>
   <section class="desk-page" :data-module="page.key">
-    <div v-if="page.key!=='home'" class="title-row desk-heading">
+    <div v-if="page.key!=='home' && page.key!=='insights'" class="title-row desk-heading">
       <h1>{{ page.label }}</h1>
       <span v-if="page.key==='clinic' && h.board.actor.doctorId" class="clinic-place"><I name="MapPin" :size="15"/>{{ h.doctor(h.board.actor.doctorId)?.room || h.board.actor.unit }}</span>
       <span class="stretch"></span>
-      <label v-if="dates" class="datepick"><I name="CalendarDays" :size="16"/><input
-        type="date" :value="h.day" :aria-label="admin?'管理日期':'工作日期'" :max="addDay(h.today,6)"
-        @change="h.pickDay(($event.target as HTMLInputElement).value)" /></label>
-      <button v-if="dates && h.day!==h.today" class="link" @click="h.pickDay(h.today)" title="回到今天">今天</button>
-      <button v-if="dates" aria-label="刷新当前工作日" title="刷新当前工作日" class="icon-btn desk-refresh" :disabled="h.pending||h.busy" @click="h.pickDay(h.day)"><I name="RefreshCw" :size="16"/></button>
+      <DeskDateControls v-if="dates" />
       <CardReader v-if="h.role==='REG' && ['billing','queue'].includes(page.key)" />
       <button v-if="h.can('REG') && ['queue','billing','schedule','trace'].includes(page.key)" class="primary" @click="register"><I name="Plus"/>现场挂号</button>
     </div>
