@@ -17,7 +17,7 @@
 
 **从挂号到取药，跟着一张就诊单走完门诊。** 患者查进度，医护人员交接病情，管理员核对收支。
 
-[**下载实训包**](https://github.com/Mason1035/dongruan-his/releases/download/v4.1.0/dongruan-his-4.1.0-training.zip) · [患者端 APK](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.0/dongruan-patient-1.0.0.apk) · [快速开始](#快速开始)
+[**下载实训包**](https://github.com/Mason1035/dongruan-his/releases/download/v4.1.0/dongruan-his-4.1.0-training.zip) · [患者端 APK](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.1/dongruan-patient-1.0.1.apk) · [快速开始](#快速开始)
 
 <p align="center">
   <img width="31%" src="docs/01需求分析/03页面原型/页面图/login.png" alt="患者登录页，访客可以直接查看号源">
@@ -87,6 +87,8 @@
 2. 进入 `03编码/02源代码+数据库/运行程序`，Windows 双击 `启动东软云医疗.cmd`，macOS 运行 `启动东软云医疗.command`。
 3. 打开 [本机服务大厅](http://127.0.0.1:8096/)，按[演示指南](演示指南.md)选取样例账号。分岗演示时，用不同的浏览器配置文件登录各个岗位。
 
+4.1.0 实训包保留交付时的程序，仅供离线复现。演示窗口核验或部署教学站时，请按下方「从源码运行」构建当前主分支。
+
 本机演示使用 H2 内存库，重启会恢复样例。无需安装 MySQL 或配置 DeepSeek。
 
 <details>
@@ -100,11 +102,11 @@ java -jar dongruan-his.jar --spring.profiles.active=local --server.address=127.0
 
 </details>
 
-### Android 患者端 1.0.0
+### Android 患者端 1.0.1
 
-[下载 APK](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.0/dongruan-patient-1.0.0.apk) · [独立源码包](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.0/dongruan-patient-1.0.0-source.zip) · [安装与构建说明](android-patient/README.md)
+[下载 APK](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.1/dongruan-patient-1.0.1.apk) · [独立源码包](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.1/dongruan-patient-1.0.1-source.zip) · [安装与构建说明](android-patient/README.md)
 
-适用于 Android 8.0 及以上版本，仅提供患者服务。
+适用于 Android 8.0 及以上版本，仅提供患者服务。请用 1.0.1 办理建卡、绑号和找回密码。[1.0.0](https://github.com/Mason1035/dongruan-his/releases/tag/android-v1.0.0) 保留归档。
 
 ### 从源码运行
 
@@ -145,7 +147,7 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 
 修改前端时在 web 目录使用 `HIS_API=http://127.0.0.1:8096 npm run dev`。本机 local 仅绑定回环地址，重启重建 H2 样例库。请勿把内置演示凭据、临时库、截图中的授权码用在真实环境。
 
-[浏览器回归](e2e/README.md)使用本机独立样例库，会建卡、改排班、模拟收费和发药。版本为 4.1.0，最新数据迁移为 4.1.3。升级旧库前阅读[部署手册](deploy/README.md)，不同环境的验证范围见[门诊流程与验收](门诊流程与验收.md)。
+[浏览器回归](e2e/README.md)使用本机独立样例库，会建卡、改排班、模拟收费和发药。版本为 4.1.0，最新数据迁移为 4.1.4。升级旧库前阅读[部署手册](deploy/README.md)，不同环境的验证范围见[门诊流程与验收](门诊流程与验收.md)。
 
 </details>
 
@@ -205,13 +207,14 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 ## 门诊联动
 
 <details>
-<summary><strong>4.1.0 功能验收</strong> · 登录与建卡、模拟找回密码、知识导入和药房验收</summary>
+<summary><strong>4.1.0 功能验收</strong> · 登录与建卡、窗口核验、知识导入和药房验收</summary>
 
 | 入口 | 操作与边界 |
 | --- | --- |
 | 患者服务 → 登录 | 输入建卡时登记的身份证号、已绑定的模拟手机号或就诊卡号，任选一种，使用同一个就诊卡密码。身份证末位 X 不区分大小写。未登记身份证号的旧卡仍可用卡号登录。 |
-| 患者服务 → 自助建卡 | 用虚构的 18 位身份证号，核对自动带出的性别和周岁。窗口初诊采用相同校验。系统校验号码规则，无法核实真实身份。只保存带密钥的摘要，用于防重和登录核对。旧卡仍可登录。 |
-| 患者服务 → 我的 → 账号安全 | 建卡可选填模拟手机号，已有卡可验证本人密码后绑定、换绑或解绑。手机号在输入框失焦后及建卡结果、账号安全页显示为 `131****0001`。换设备后可在「忘记密码」输入已绑定号码，按页面模拟验证码重新设密。验证码不能登录，不发送短信。 |
+| 患者服务 → 自助建卡 | 挂号员在「挂号收费 → 建卡核验」当面核对虚构姓名、18 位模拟身份证号及选填的手机号。患者在 5 分钟内填写相同资料和 8 位建卡核验码，自行设置密码。证件按格式和校验位检查，仅保存带密钥的摘要。 |
+| 患者服务 → 我的 → 账号安全 | 已有卡绑定或换绑时需当前密码和绑号核验码，解绑需本人密码。手机号离开输入框后显示为 `131****0001`。 |
+| 管理中心 → 就诊卡补发 → 窗口核验 | 管理员当面核对后签发建卡、绑号或重置核验码。找回密码时，在任意设备填写已绑定的号码、重置核验码和新密码。每个码只可使用一次，不能登录。系统不发送短信。 |
 | 患者服务 → 智能导诊 → 云医助手 | 可以直接描述不适。匹配到已发布的健康知识时展示院内依据，未命中且启用模型时可单次同意发送问题。急症优先提示求助，个人报告与用药请找医生或药师。 |
 | ROOT → 云医助手配置 → 知识文档 | 用「批量导入」粘贴文本或选取 TXT、Markdown 文件。预览后存草稿或审核发布。导入内容默认只参与本地检索，不训练模型。 |
 | 药房 → 药库管理 | 创建采购单后直接由获授权的药房人员验收或作废。验收前不增加库存。处方审方、调配、复核和发药流程保持不变。 |
@@ -305,9 +308,10 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 | `GET /api/appointments/week` | 公开七日时段和剩余名额。传入 `move` 时校验预约归属和原预约状态 |
 | `POST /api/appointments/{id}/check-in`、`PUT /api/appointments/{id}/reschedule` | 报到或改约，需要预约修订号 revision |
 | `GET /api/screen/events` | SSE 只发送队列刷新信号 |
-| `POST /api/account/register`、`POST /api/account/password` | 自助建卡与登录后改密。建卡只返回卡号及可选的脱敏手机号 |
-| `GET /api/account/phone`、`POST /api/account/phone/{bind-code,bind,unbind}` | 仅患者本人可查看、绑定、换绑、解绑 |
-| `POST /api/account/phone/{register-code,reset-code,reset-password}` | 仅限虚构资料。任何知道已绑定号码的人都能在新设备获取模拟验证码并重置密码。重置后须重新输入账号和新密码登录 |
+| `POST /api/account/window-code` | 仅挂号员和管理员可签发建卡核验码，绑号和重置密码仅限管理员签发。核验码由窗口当面交给本人 |
+| `POST /api/account/register`、`POST /api/account/password` | 凭窗口核验码和一致的资料建卡，登录后可改密。建卡仅返回卡号及可选的脱敏手机号 |
+| `GET /api/account/phone`、`POST /api/account/phone/{bind,unbind}` | 仅患者本人可查看和管理绑定。换绑后旧号码失效 |
+| `POST /api/account/phone/reset-password` | 用已绑定的模拟手机号和一次性重置核验码设密。重置后需用新密码登录 |
 | `GET /api/account/family`、`POST /api/account/invite`、`POST /api/account/link` | 查询就诊人、生成一次性授权码、接受授权 |
 | `POST /api/account/reissue` | 仅限 ROOT 当面核验原卡、姓名及补发原因。患者设置新密码，原卡号不变，原手机号绑定和家庭授权解除 |
 | `GET /api/templates`、`GET /api/admin/template-drugs`、`PUT /api/admin/templates` | 医生查询启用模板。运营和系统管理员可维护模板和查阅药品目录 |

@@ -89,7 +89,7 @@ npm test
 
 ### 4.1.0 新增回归
 
-在独立 H2 实例中执行 `npm test -- 34-patient-login 33-phone-reset identity-card 08-management`，覆盖选填手机号、号码格式、离开输入框后的脱敏显示、跨设备找回密码、重新登录、解绑和窗口补卡。仅使用虚构号码，在独立浏览器上下文验证无原设备凭证时仍能获取模拟验证码，重置密码不会自动登录。
+在独立 H2 实例中执行 `npm test -- 31-health-identity 33-phone-reset 34-patient-login identity-card 08-management`。独立工作人员窗口核验虚构资料并签发一次性核验码。患者端检查号码格式、脱敏显示、换设备后重置、重新登录、解绑和窗口补卡，重置成功后不会自动登录。
 
 在独立回环测试实例中运行 `npx playwright test 31-health-identity stock-supply --workers=1`。验证建卡号码校验与防重、ROOT 纯色工作区、批量导入后的患者端命中、急症优先和药房直接验收。测试号码使用虚构的 5199xx 地区码。外部模型保持关闭，模型的单次授权、请求内容与异常回退由 `HealthQuestionsTest` 使用模拟传输验证。
 
@@ -117,7 +117,9 @@ npm test
 | 27-pricing | 主管调价、药房权限、价格过期后重新确认 |
 | 28-medical-handoff | 手机预约和改约、释放设备、医技交接、补记审核 |
 | 30-health-records | 真实分岗对照与独立模拟视口、断网和切卡 |
-| 34-patient-login | 同一张卡分别用身份证号、绑定手机号和卡号登录，验证末位 x、失焦脱敏、模拟验证码不能登录和浏览器存储。 |
+| 31-health-identity | 建卡前核对模拟证件和窗口核验码，使用过的核验码不能再次建卡。 |
+| 33-phone-reset | 建卡时选填手机号，在新浏览器中使用管理员当面签发的重置核验码设密，再用卡号和新密码登录。 |
+| 34-patient-login | 同一张卡分别用身份证号、绑定手机号和卡号登录，验证末位 x、失焦脱敏、核验码不能登录和浏览器存储。 |
 | identity-card | 模拟手机号绑定、验证后重置密码、卡号登录、就诊码、读卡。特意延迟报到后的列表刷新，核验「完成」可以立即关闭回执。 |
 
 单独跑关键路径时进入 e2e，执行 `npx playwright test 24-triage 25-governance 26-patient 27-pricing 28-medical 30-health --workers=1`。测试通过现有工号分别登录，不以管理员代办处方和医技。按建卡请求限额控制批次。合计人数达到上限时等待限流窗口结束，再启动下一组。
