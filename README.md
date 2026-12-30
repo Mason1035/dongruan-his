@@ -1,7 +1,6 @@
-<img align="right" width="26%" src="web/public/campus.svg" alt="东软云医疗门诊楼插画">
-<strong>软件工程课程设计 · 第三组</strong>
+**软件工程课程设计 · 第三组**
 
-# <img width="28" src="web/public/mark.svg" alt=""> 东软云医疗
+# <img align="right" width="23%" src="web/public/campus.svg" alt="东软云医疗门诊楼插画"><img width="28" src="web/public/mark.svg" alt=""> 东软云医疗
 
 <p>
   <strong>项目名称</strong>　东软云医院管理系统 <code>4.1.0</code><br>
