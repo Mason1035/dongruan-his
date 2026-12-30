@@ -81,6 +81,19 @@ sudo certbot certificates --cert-name demo.example.org
 
 证书签发成功且上线条件满足后，把临时域名配置替换为[正式域名模板](dongruan-his.nginx.conf)。替换模板中所有 `demo.example.org`，核对证书路径、限流区名称和本机后端端口。保留验证路径，确保配置目录中只有一个该域名的 80 端口站点。执行 `sudo nginx -t`，成功后执行 `sudo systemctl reload nginx`。有报错或站点冲突警告时恢复本次变更前的配置，检查通过后再重载。
 
+### 保护登录和建卡入口
+
+域名和原 IP 的 80 端口保留 ACME 文件验证，其余请求以 308 跳转到各自的 HTTPS 入口。对每个已验证证书和自动续期的 443 站点，在 `server` 中设置下列两行。模板已包含，勿重复添加。
+
+```nginx
+proxy_hide_header Strict-Transport-Security;
+add_header Strict-Transport-Security "max-age=31536000" always;
+```
+
+应用与 Nginx 在同一主机，端口仅绑定回环地址。代理用 `proxy_set_header X-Forwarded-Proto $scheme` 覆盖客户端传入的协议头。若某个 `location` 另有 `add_header`，需核对该位置仍输出一条 HSTS。用 `bash check.sh https://demo.example.org` 检查患者页及正常、未登录和错误响应。
+
+[HSTS 对裸 IP 不生效](https://www.rfc-editor.org/rfc/rfc6797#section-8.1.1)。分享链接时请写明 HTTPS。域名策略只覆盖当前主机，有效期一年，未启用子域继承或预加载。浏览器记住策略后，停用时须在有效 HTTPS 上先返回 `max-age=0`，并保留可正常访问的 HTTPS 服务。
+
 ## 4　续期和验证
 
 先查现有定时器与 Certbot 续期配置。已有服务若通过 `--cert-name` 只管理 IP 证书，就需单独调度域名续期。已有全量续期任务时，检查它是否已覆盖新证书，避免重复调度。

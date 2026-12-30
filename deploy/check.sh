@@ -10,6 +10,15 @@ esac
 command -v curl >/dev/null
 fail() { printf '未通过　%s\n' "$1" >&2; exit 1; }
 fetch() { curl --noproxy '*' --fail --silent --show-error --max-time 12 "$base$1"; }
+if [[ "$base" == https://* ]]; then
+  for route in /patient /api/hello /api/board /api/openapi; do
+    curl --noproxy '*' --silent --show-error --max-time 12 --dump-header - --output /dev/null "$base$route" |
+      awk 'tolower($1) == "strict-transport-security:" {
+        count++
+        if (tolower($2) ~ /^max-age=31536000[;\r]?$/) valid++
+      } END { exit !(count == 1 && valid == 1) }' || fail "请检查 $route 的 HSTS 响应头和有效期。"
+  done
+fi
 hello="$(fetch /api/hello)"
 [[ "$hello" == *'"application":"dongruan-his"'* && "$hello" == *'"version":"4.1.0"'* && "$hello" == *'"demo":false'* ]] || fail '请检查应用版本和配置，须为 4.1.0 且关闭内置演示密码。'
 html="$(fetch /)"
