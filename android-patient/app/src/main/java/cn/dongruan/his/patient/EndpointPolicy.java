@@ -17,7 +17,7 @@ final class EndpointPolicy {
     private static final Pattern POST = Pattern.compile(
         "/api/(?:login|logout|help(?:/feedback)?|messages/read|bulletins/[0-9]+/read"
         + "|account/(?:register|password|invite|link|switch|card/(?:issue|status|revoke)"
-        + "|phone/(?:register-code|reset-code|reset-password|bind-code|bind|unbind))"
+        + "|phone/(?:reset-password|bind|unbind))"
         + "|appointments/(?:waitlist|[0-9]+/check-in)|visits/[0-9]+/(?:transition|intake)"
         + "|clinical/visits/[0-9]+/(?:plans/reply|orders/[0-9]+/reserve)"
         + "|nursing/[0-9]+|patient/feedback/[0-9]+|payments(?:/[A-Za-z0-9_-]{1,100}/(?:ticket|cancel|simulate))?)");

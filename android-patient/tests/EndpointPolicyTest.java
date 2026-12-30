@@ -31,6 +31,8 @@ public final class EndpointPolicyTest {
                 new EndpointPolicy(!alt).origin + "/patient", root.replace("https:", "http:") + "/patient",
                 "file:///android_asset/index.html", "about:blank", "intent://other", "data:text/html,sample",
                 root + "/assets/../patient", root + "/assets/%2Findex.js", root + "/assets/file.html",
+                root + "/api/account/window-code", root + "/api/account/phone/reset-code",
+                root + "/api/account/phone/register-code", root + "/api/account/phone/bind-code",
                 root + "/api/demo/DOCTOR", root + "/api/admin/settings", root + "/api/account/reissue",
                 root + "/api/visits/7/orders", root + "/api/visits/7/diagnosis", root + "/api/visits/7/note",
                 root + "/api/clinical/visits/7/plans/set", root + "/api/account/card/read",
