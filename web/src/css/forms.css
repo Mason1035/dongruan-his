@@ -334,17 +334,17 @@ select:disabled {
 }
 .ticket-box {
   padding: 22px 25px;
-  background: linear-gradient(#e6f9f3, #f6fbfa);
+  background: linear-gradient(var(--night-tint-mint, #e6f9f3), var(--night-surface, #f6fbfa));
   border-radius: 13px;
   text-align: center;
-  color: var(--teal);
+  color: var(--night-copy-mint, #086a60);
 }
 .ticket-box > strong {
   font-size: 46px;
   display: block;
   letter-spacing: 1px;
   line-height: 1.4;
-  color: var(--teal);
+  color: inherit;
 }
 .ticket-box dl {
   border-top: 1px dashed var(--night-edge, #a5cfc5);
@@ -353,7 +353,7 @@ select:disabled {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 8px 18px;
-  color: var(--mid);
+  color: var(--night-subtle, #526679);
   text-align: left;
 }
 .ticket-box dd {

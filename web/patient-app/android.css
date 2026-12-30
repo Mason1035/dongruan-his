@@ -7,6 +7,9 @@ html.dr-android {overscroll-behavior-y: contain; -webkit-tap-highlight-color: rg
 .dr-android .app-start p {max-width:21em; line-height:1.75; color:var(--mid)}
 .dr-android .app-start .primary {min-width:166px; margin-top:8px}
 .dr-android .app-start button {min-height:48px}
+/* Keep the gradient. Software WebViews can redraw the decorative SVG
+   and the lower part of the card over the doctor directory. */
+html.dr-android .care-app .patient-card > img {display:none}
 .dr-android .entry.patient {min-height:100dvh}
 .dr-android .entry.patient header {padding:8px 18px; min-height:62px}
 .dr-android .entry.patient .night-switch {gap:6px; font-size:13px}

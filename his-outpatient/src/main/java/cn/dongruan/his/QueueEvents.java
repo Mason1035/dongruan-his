@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +22,7 @@ public class QueueEvents {
     record Changed() {}
     private final Set<SseEmitter> listeners = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean changed = new AtomicBoolean();
+    private boolean closing;
     private long lastHeartbeat = System.nanoTime();
 
     @TransactionalEventListener
@@ -38,11 +41,26 @@ public class QueueEvents {
         emitter.onCompletion(() -> listeners.remove(emitter));
         emitter.onError(error -> listeners.remove(emitter));
         emitter.send(SseEmitter.event().reconnectTime(3000L).comment("connected"));
-        listeners.add(emitter);
+        // Preserve EventSource retries even for a request racing with shutdown.
+        if (closing) {
+            emitter.complete();
+        } else {
+            listeners.add(emitter);
+        }
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .header("X-Accel-Buffering", "no")
                 .body(emitter);
+    }
+
+    // Finish streams before the web server starts waiting for active requests.
+    @EventListener(ContextClosedEvent.class)
+    public synchronized void closeStreams() {
+        closing = true;
+        for (SseEmitter emitter : listeners) {
+            emitter.complete();
+        }
+        listeners.clear();
     }
 
     // Coalesce bursts of registrations outside request transactions.

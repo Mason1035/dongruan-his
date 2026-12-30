@@ -61,6 +61,25 @@ test('按全角诊室号、医生、项目、科室和楼层搜索，合并同�
   for (const q of ['超声', '示例丙', '406', '·· ', '未收录']) assert.deepEqual(names(q), [])
 })
 
+test('精确诊室号优先于项目编号和姓名中的数字，保留同诊室医生与完整项目名搜索', () => {
+  const staff = [
+    ...doctors,
+    { ...doctors[0], id: 10, name: '同室医生' },
+    { id: 11, name: '演示301甲', department: '消化内科', room: '3F · 3012' },
+  ]
+  const items = [...services, { name: '演示检验430148', destination: '2F · 检验区' }]
+  const results = (term) => searchPlaces(term, staff, items)
+  for (const term of ['301', '３０１', '3F · 301']) {
+    const hits = results(term)
+    assert.deepEqual(hits.map((r) => r.place.name), ['呼吸内科'])
+    assert.equal(hits[0].detail, '示例甲 301、同室医生 301')
+  }
+  assert.equal(results('演示检验430148')[0].place.name, '检验区')
+  assert.equal(results('430148')[0].place.name, '检验区')
+  assert.equal(results('演示301')[0].place.name, '消化内科')
+  assert.deepEqual(results('406'), [])
+})
+
 for (const mode of ['standard', 'accessible']) {
   test(`${mode} · 12 个地点的文字、每层起终点、转乘和路线方向一致`, () => {
     assert.equal(new Set(places.map((p) => p.name)).size, 12)

@@ -10,6 +10,7 @@ import { slotText, arrivalHint } from '../src/appointments'
 import { feesPaper, visitPaper } from '../src/visitPaper'
 import { channels } from '../src/payments'
 import SavePdf from '../src/views/SavePdf.vue'
+import ReceiptReferences from '../src/views/ReceiptReferences.vue'
 import VisitSteps from '../src/views/VisitSteps.vue'
 import VisitNursing from '../src/views/nursing/VisitNursing.vue'
 import PatientTextSize from '../src/views/PatientTextSize.vue'
@@ -185,8 +186,7 @@ onBeforeUnmount(() => {
           </div>
           <p>{{ r.createdAt.replace('T',' ').slice(0,19) }}　{{ channels[r.payChannel] }} · 模拟</p>
           <small>流水 #{{ r.id }}　经办 {{ r.actor }}</small>
-          <p v-if="r.tradeNo">商户单号　{{ r.tradeNo }}</p>
-          <p v-if="r.originalNo">原收款单　{{ r.originalNo }}</p>
+          <ReceiptReferences :receipt="r" />
         </article>
       </section>
       <section v-else>

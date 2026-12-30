@@ -3,22 +3,22 @@
 | 项目名称 | 东软云医院管理系统 |
 | --- | --- |
 | 文档名称 | 安卓患者客户端使用与构建说明 |
-| 日期 | 2026 年 12 月 30 日 |
+| 日期 | 2026 年 12 月 31 日 |
 | 组长 | 何宇轩 |
 | 组员 | 吴江、何睿、贾钧翔、张艺楷、邸鑫业 |
 | 版本 | 4.1.0 |
 
 <div style="break-after:page;page-break-after:always"></div>
 
-# 东软云医院 · 患者端 1.0.1
+# 东软云医院 · 患者端 1.0.2
 
 本应用仅供课程实训。请使用虚构姓名、模拟证件、模拟手机号和测试密码。缴费为模拟操作，核验码由教学窗口当面交付，报告和导诊仅用于演示。
 
-[下载签名 APK](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.1/dongruan-patient-1.0.1.apk) · [下载独立源码包](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.1/dongruan-patient-1.0.1-source.zip) · [查看患者端页面源码](../web/patient-app/)
+[下载签名 APK](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.2/dongruan-patient-1.0.2.apk) · [下载独立源码包](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.2/dongruan-patient-1.0.2-source.zip) · [查看患者端页面源码](../web/patient-app/)
 
 ## 安装和使用
 
-1. 在 Android 手机上下载 `dongruan-patient-1.0.1.apk`，用系统文件管理器打开并安装。最低系统版本为 Android 8.0，使用前请更新 Android 系统 WebView。应用只申请联网权限。
+1. 在 Android 手机上下载 `dongruan-patient-1.0.2.apk`，用系统文件管理器打开并安装。最低系统版本为 Android 8.0，使用前请更新 Android 系统 WebView。应用只申请联网权限。
 2. 打开“东软云医院”，可先查七天号源。已有患者可输入就诊卡号、登记的身份证号或已绑定的手机号，再输入就诊卡密码。核验码不能用于登录。
 3. 首页可挂号、改约、报到、模拟缴费或查看电子就诊卡。“就诊档案”中可查报告、处方、费用和健康时间轴。“院内导览”可查楼层和目的地。“消息”中可处理提醒和随访。“我的”中可切换经授权的家人、管理账号和退出登录。
 4. 下载单据时在系统文件选择器确认存放位置。日历提醒导出为 `.ics`，请用支持该格式的日历应用导入。改约或退号后要手动更新提醒。退出登录不会删除已导出的文件。
@@ -26,7 +26,9 @@
 
 ## 建卡、绑号与找回密码
 
-请安装 1.0.1。可直接覆盖安装同一签名的旧版。[1.0.0 归档](https://github.com/Mason1035/dongruan-his/releases/tag/android-v1.0.0) 保留原有页面，无法在更新后的教学站完成这些操作。
+1.0.2 可直接覆盖安装同一签名的旧版。新版修复了部分设备的就诊卡重影、夜间挂号凭证的文字对比度和诊室号搜索，费用明细可逐笔核对合并付款单、渠道流水与原收款人。
+
+[1.0.1](https://github.com/Mason1035/dongruan-his/releases/tag/android-v1.0.1) 可供归档查阅。[1.0.0 归档](https://github.com/Mason1035/dongruan-his/releases/tag/android-v1.0.0) 保留原有页面，无法在更新后的教学站完成这些操作。
 
 | 办理事项 | 先在窗口核对 | 患者在手机上操作 |
 | --- | --- | --- |
@@ -77,6 +79,6 @@ bash android-patient/build.sh
 )
 ```
 
-构建输出为 `android-patient/build/patient-1.0.1.apk`。脚本会运行前端类型检查、患者角色及文件传递测试、Java 请求策略和文件格式测试，再打包、对齐、签名并校验权限。调试时请使用独立的本地数据，避免在公网写入测试记录。不要把签名文件、口令、缓存或模拟器目录加入源码包。
+构建输出为 `android-patient/build/patient-1.0.2.apk`。脚本会运行前端类型检查、患者角色及文件传递测试、Java 请求策略和文件格式测试，再打包、对齐、签名并校验权限。调试时请使用独立的本地数据，避免在公网写入测试记录。不要把签名文件、口令、缓存或模拟器目录加入源码包。
 
 项目和第三方声明见根目录 `LICENSE`、`NOTICE` 及包内 `assets/third-party-licenses.txt`、`assets/inter-ofl.txt`、`assets/qrcode-license.txt`。登录页沿用项目的成都中医药大学附属医院院景，仅作课程展示。

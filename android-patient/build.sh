@@ -10,7 +10,7 @@ PASS="${DR_STORE_PASS_FILE:?请指定签名口令文件 DR_STORE_PASS_FILE 的�
 ALIAS="${DR_KEY_ALIAS:-patient}"
 SRC="$ROOT/app/src/main"
 PKG=cn.dongruan.his.patient
-APP="$ROOT/build/patient-1.0.1.apk"
+APP="$ROOT/build/patient-1.0.2.apk"
 [[ -x "$TOOLS/aapt2" && -r "$PLATFORM" && -r "$KEY" && -r "$PASS" ]] || {
   echo '请检查 Android SDK 36、Build Tools 36.0.0 和签名文件' >&2
   exit 1

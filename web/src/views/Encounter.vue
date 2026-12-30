@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { visitPaper, feesPaper } from '../visitPaper'
 import SavePdf from './SavePdf.vue'
+import ReceiptReferences from './ReceiptReferences.vue'
 import { usePatientBack } from '../patientBack'
 import { computed, ref, onMounted, onBeforeUnmount, watch, nextTick, onActivated, onDeactivated } from 'vue'
 import { useRouter } from 'vue-router'
@@ -623,11 +624,7 @@ if (!props.dockId) usePatientBack(10, close)
             >{{ r.createdAt.replace('T', ' ').slice(0, 19) }}　经办 {{ r.actor }}　流水 #{{ r.id }}</small
           >
           <p class="gateway-ref">{{ channels[r.payChannel] }} · 模拟交易</p>
-          <p class="gateway-ref" v-if="r.tradeNo">商户单号　{{ r.tradeNo }}</p>
-          <p class="gateway-ref" v-if="r.sourceActor">原收款人　{{ r.sourceActor }}</p>
-          <p class="gateway-ref" v-if="r.bundleNo">合并付款单　{{ r.bundleNo }}</p>
-          <p class="gateway-ref" v-if="r.gatewayNo">渠道流水　{{ r.gatewayNo }}</p>
-          <p class="gateway-ref" v-if="r.originalNo">原收款单　{{ r.originalNo }}</p>
+          <ReceiptReferences :receipt="r" />
         </article>
       </section>
       <VisitHistory v-else-if="tab === 'history' && h.can('DOCTOR')" :key="id"

@@ -56,12 +56,26 @@ export function searchPlaces(query: string, doctors: Doctor[], services: Service
   const includes = (s: string) => tidy(s).includes(term)
   const term = tidy(query)
   if (!term) return []
+  const describe = (d: Doctor) => `${d.name} ${d.room.split(' · ')[1] ?? d.room}`
+  // A room number can also appear inside an unrelated service code or name.
+  // Prefer actual rooms on the map and keep all doctors sharing that room.
+  if (/^(?:\d+f)?\d+$/.test(term)) {
+    const rooms = places.flatMap((place) => {
+      const people = doctors.filter((d) => {
+        if (!matchesFloor(d, place)) return false
+        const room = tidy(d.room)
+        return room === term || room === `${place.floor}f${term}`
+      })
+      return people.length ? [{ place, detail: people.map(describe).join('、') }] : []
+    })
+    if (rooms.length) return rooms
+  }
   return places.flatMap((place) => {
     const floor = floors[place.floor - 1]!
     const address = `${place.floor}F · ${place.name}`
     const people = doctors
       .filter((d) => matchesFloor(d, place) && (includes(d.name) || includes(d.room)))
-      .map((d) => `${d.name} ${d.room.split(' · ')[1] ?? d.room}`)
+      .map(describe)
     const items = services.filter((s) => s.destination === address && includes(s.name)).map((s) => s.name)
     const detail = people.concat(items).join('、')
     return detail || includes(address) || includes(floor.name) ? [{ place, detail }] : []

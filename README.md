@@ -5,7 +5,7 @@
 <p>
   <strong>项目名称</strong>　东软云医院管理系统 <code>4.1.0</code><br>
   <strong>文档名称</strong>　项目介绍与运行指南<br>
-  <strong>出具日期</strong>　2026 年 12 月 30 日
+  <strong>出具日期</strong>　2026 年 12 月 31 日
 </p>
 
 <p>
@@ -17,7 +17,7 @@
 
 **从挂号到取药，跟着一张就诊单走完门诊。** 患者查进度，医护人员交接病情，管理员核对收支。
 
-[**下载实训包**](https://github.com/Mason1035/dongruan-his/releases/download/v4.1.0/dongruan-his-4.1.0-training.zip) · [患者端 APK](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.1/dongruan-patient-1.0.1.apk) · [快速开始](#快速开始)
+[**下载实训包**](https://github.com/Mason1035/dongruan-his/releases/download/v4.1.0/dongruan-his-4.1.0-training.zip) · [患者端 APK](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.2/dongruan-patient-1.0.2.apk) · [快速开始](#快速开始)
 
 <p align="center">
   <img width="31%" src="docs/01需求分析/03页面原型/页面图/login.png" alt="患者登录页，访客可以直接查看号源">
@@ -102,11 +102,11 @@ java -jar dongruan-his.jar --spring.profiles.active=local --server.address=127.0
 
 </details>
 
-### Android 患者端 1.0.1
+### Android 患者端 1.0.2
 
-[下载 APK](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.1/dongruan-patient-1.0.1.apk) · [独立源码包](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.1/dongruan-patient-1.0.1-source.zip) · [安装与构建说明](android-patient/README.md)
+[下载 APK](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.2/dongruan-patient-1.0.2.apk) · [独立源码包](https://github.com/Mason1035/dongruan-his/releases/download/android-v1.0.2/dongruan-patient-1.0.2-source.zip) · [安装与构建说明](android-patient/README.md)
 
-适用于 Android 8.0 及以上版本，仅提供患者服务。请用 1.0.1 办理建卡、绑号和找回密码。[1.0.0](https://github.com/Mason1035/dongruan-his/releases/tag/android-v1.0.0) 保留归档。
+适用于 Android 8.0 及以上版本，仅提供患者服务。1.0.2 改善了电子就诊卡和夜间挂号凭证的显示，费用明细支持按项目核对合并付款单与渠道流水。[1.0.1](https://github.com/Mason1035/dongruan-his/releases/tag/android-v1.0.1) 和 [1.0.0](https://github.com/Mason1035/dongruan-his/releases/tag/android-v1.0.0) 保留归档。
 
 ### 从源码运行
 
