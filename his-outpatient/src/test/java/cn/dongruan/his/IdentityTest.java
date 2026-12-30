@@ -69,8 +69,7 @@ class IdentityTest extends ClinicSupport {
 
     @Test
     void passwordRotationAndRevocationRequireNewAuthorization() throws Exception {
-        var created = post("", "/account/register",
-                Map.of("idNumber", testIdentity(23, "女"), "name", "建卡测试", "age", 23, "gender", "女", "password", "Example-0101", "confirmed",
+        var created = registerPatient(Map.of("idNumber", testIdentity(23, "女"), "name", "建卡测试", "age", 23, "gender", "女", "password", "Example-0101", "confirmed",
                         true));
         long id = created.get("card").asLong();
         String a =
@@ -137,7 +136,7 @@ class IdentityTest extends ClinicSupport {
     @Test
     void twoConcurrentCardSwitchesHaveOnlyOneSuccessor() throws Exception {
         String password = "Testing-" + key();
-        var created = post("", "/account/register", Map.of("idNumber", testIdentity(32, "女"), "name","模拟切卡","age",32,
+        var created = registerPatient(Map.of("idNumber", testIdentity(32, "女"), "name","模拟切卡","age",32,
                 "gender","女","password",password,"confirmed",true));
         String card = created.path("card").asText();
         String token = post("", "/login", Map.of("account",card,"password",password)).path("token").asText();

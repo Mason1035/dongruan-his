@@ -31,11 +31,15 @@ public class IdentityDirectory {
     }
 
     static String password(String raw) {
+        return PASSWORDS.encode(validatePassword(raw));
+    }
+
+    static String validatePassword(String raw) {
         String password = required(raw, 72, "密码");
         check(password.length() >= 10 && password.getBytes(StandardCharsets.UTF_8).length <= 72
                         && !password.matches("[0-9]+") && password.matches(".*[0-9].*"),
                 "密码至少 10 位，需包含数字和其他字符，最长 72 字节");
-        return PASSWORDS.encode(password);
+        return password;
     }
 
     // Servers only seed credentials explicitly provisioned at first installation.
@@ -102,7 +106,7 @@ public class IdentityDirectory {
         }, account);
     }
 
-    private int version(long card) {
+    int version(long card) {
         return db.queryForObject(
                 "SELECT COALESCE(MAX(revision),0) FROM card_security WHERE card_id=?", Integer.class, card);
     }

@@ -3,6 +3,7 @@ package cn.dongruan.his;
 import static cn.dongruan.his.common.Domain.*;
 import static cn.dongruan.his.common.Domain.Role.*;
 import static cn.dongruan.his.RegistrationService.PASSWORDS;
+import cn.dongruan.his.WindowCodes.Target;
 import cn.dongruan.his.common.*;
 import java.time.*;
 import java.util.*;
@@ -20,6 +21,7 @@ public class AccountController {
     private final CardSecurity security;
     private final PatientPhone phones;
     private final PatientIdentity identity;
+    private final WindowCodes codes;
     private final LoginSessions sessions;
     private final PatientMapper patients;
     private final IdentityDirectory directory;
@@ -32,7 +34,8 @@ public class AccountController {
     AccountController(Access access, PatientMapper patients, IdentityDirectory directory,
             HttpServletRequest request, PaymentService payments, JdbcTemplate db,
             SubmissionMapper submissions, LoginSessions sessions, PatientIdentity identity,
-            CardSecurity security, PatientPhone phones) {
+            CardSecurity security, PatientPhone phones, WindowCodes codes) {
+        this.codes = codes;
         this.security = security;
         this.phones = phones;
         this.identity = identity;
@@ -48,8 +51,12 @@ public class AccountController {
 
     public record SignUp(String name, String gender, Integer age, String password, boolean confirmed,
             @com.fasterxml.jackson.annotation.JsonProperty(access=com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
-            String idNumber, String mobile, String challenge, String code) {
+            String idNumber, String mobile, String code) {
         @Override public String toString() { return "SignUp[redacted]"; }
+    }
+    public record Verification(String purpose, String name, Long card, String idNumber, Integer age,
+            String gender, String mobile, boolean confirmed) {
+        @Override public String toString() { return "Verification[redacted]"; }
     }
     public record ChangeSecret(String original, String password) {
         @Override public String toString() { return "ChangeSecret[redacted]"; }
@@ -74,6 +81,47 @@ public class AccountController {
         return new RestBean<>(o);
     }
 
+    // The staff member verifies the person and the requested operation at the counter.
+    // No patient-facing endpoint issues a code or confirms whether a number is registered.
+    @PostMapping("/window-code")
+    @Transactional
+    public RestBean<WindowCodes.Issued> issue(@RequestBody Verification form) {
+        Actor staff = access.current(request);
+        boolean register = "register".equals(form.purpose());
+        staff.require(register ? REG : ADMIN);
+        access.limit("window-code:" + staff.account(), 20);
+        check(form.confirmed(), "请先当面核验本人身份及办理事项");
+        String name = PatientIdentity.cardName(form.name());
+        Target target;
+        String action;
+        if (register) {
+            String digest = identity.fingerprint(form.idNumber(), form.age(), form.gender());
+            identity.available(digest);
+            target = Target.registration(digest, name, phones.optionalKey(form.mobile()));
+            action = "自助建卡";
+        } else {
+            boolean reset = "reset".equals(form.purpose());
+            check(reset || "bind".equals(form.purpose()), "请选择办理事项");
+            check(form.card() != null && form.card() > 0, "请核对就诊卡号");
+            long card = form.card();
+            security.lock(card);
+            check(name.equals(db.queryForObject("SELECT real_name FROM patient WHERE id=?", String.class, card)),
+                    "姓名与卡号不匹配，请重新核对");
+            String key = phones.optionalKey(form.mobile());
+            check(!key.isEmpty(), "请填写模拟手机号");
+            var prior = phones.current(card);
+            if (reset) {
+                check(prior != null && prior.equals(phones.forReset(key)), "请核对原卡的绑定手机号");
+                target = Target.reset(prior, key);
+            } else {
+                target = Target.binding(card, directory.version(card), prior, key);
+            }
+            action = reset ? "找回密码" : "绑定手机号";
+        }
+        directory.log(staff.signature(), "当面核验并签发核验码 · " + action);
+        return new RestBean<>(codes.issue(target));
+    }
+
     @PostMapping("/register")
     @Transactional
     public RestBean<Object> register(@RequestBody SignUp form) {
@@ -82,17 +130,22 @@ public class AccountController {
         Patient p = new Patient();
         p.realName = PatientIdentity.cardName(form.name());
         String digest = identity.fingerprint(form.idNumber(), form.age(), form.gender());
+        String phoneKey = phones.optionalKey(form.mobile());
+        if (!phoneKey.isEmpty()) phones.requirePortal();
+        String password = IdentityDirectory.validatePassword(form.password());
+        // Verify the exact staff-approved identity before any duplicate check, card or login alias.
+        codes.consume(Target.registration(digest, p.realName, phoneKey), form.code());
         p.age = form.age();
         p.gender = form.gender();
         p.createdAt = LocalDateTime.now();
-        p.pinDigest = IdentityDirectory.password(form.password());
+        p.pinDigest = PASSWORDS.encode(password);
         submissions.gate();
         identity.available(digest);
         patients.addPatient(p);
         identity.bind(p.id, digest);
         security.initialize(p.id);
-        String masked = phones.enroll(p.id, form.mobile(), form.challenge(), form.code());
-        directory.log("就诊卡 " + p.id, masked.isEmpty() ? "自助建卡 · 模拟身份确认" : "自助建卡 · 绑定找回密码手机号");
+        String masked = phoneKey.isEmpty() ? "" : phones.store(p.id, form.mobile(), phoneKey, null).masked();
+        directory.log("就诊卡 " + p.id, masked.isEmpty() ? "自助建卡 · 窗口已核验" : "自助建卡 · 绑定找回密码手机号");
         return ok(masked.isEmpty() ? Map.of("card", p.id) : Map.of("card", p.id, "masked", masked));
     }
 

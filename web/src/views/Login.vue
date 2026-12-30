@@ -174,8 +174,9 @@ async function submit() {
     } else if (mode.value === 'register') {
       const id = readIdentity(form.value.idNumber, h.today)
       if ('error' in id) throw new Error(id.error)
+      if (!phone.value) throw new Error('请填写窗口签发的建卡核验码')
       const created = await api<CardResult>('/account/register', {
-        ...form.value, ...id, password: password.value, ...phone.value?.credentials(),
+        ...form.value, ...id, password: password.value, ...phone.value.credentials(),
       })
       form.value.idNumber = ''
       account.value = String(created.card)
@@ -237,10 +238,10 @@ async function submit() {
         <p>
           {{
             mode === 'register'
-              ? '仅用于课程演示，请填写虚构信息。'
+              ? '请先到挂号窗口核验，再填写与窗口一致的虚构资料。'
               : mode === 'recover'
                 ? canReset
-                  ? '输入已绑定的模拟手机号，换设备也能重置密码。'
+                  ? '请先到服务窗口核验本人身份。凭已绑定的模拟手机号和重置核验码，可在任意设备设置新密码。'
                   : '当前环境无法使用模拟手机号，请本人到服务窗口核验后重置密码。'
                 : patient
                   ? '手机号需先绑定，三种方式共用就诊卡密码。'
@@ -288,7 +289,8 @@ async function submit() {
             @input="error = ''"
         /></label>
         <PhoneChallenge
-          v-if="canReset && mode !== 'login'"
+          v-if="mode === 'register' || (mode === 'recover' && canReset)"
+          :hide-mobile="!canReset"
           :key="mode"
           ref="phone"
           :purpose="mode === 'register' ? 'register' : 'reset'"
@@ -299,7 +301,7 @@ async function submit() {
           <label for="entry-password" class="secret-label">{{
             mode === 'login' ? '密码' : mode === 'recover' ? '新密码' : '设置密码'
           }}</label>
-          <div class="entry-password">
+          <div class="entry-password" :class="{ 'with-rules': mode !== 'login' }">
             <input
               id="entry-password"
               v-model="password"
@@ -310,12 +312,13 @@ async function submit() {
               :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
               maxlength="72"
               :minlength="mode === 'login' ? undefined : 10"
+              :aria-describedby="mode === 'login' ? undefined : 'entry-password-rules'"
               :placeholder="
                 mode === 'login'
                   ? patient
                     ? '密码或窗口取卡码'
                     : '请输入密码'
-                  : '至少 10 位，含数字及其他字符'
+                  : mode === 'register' ? '请设置密码' : '请输入新密码'
               "
             />
             <button
@@ -326,6 +329,9 @@ async function submit() {
             >
               {{ visiblePassword ? '隐藏' : '显示' }}
             </button>
+          </div>
+          <div v-if="mode !== 'login'" id="entry-password-rules" class="reset-tip">
+            至少 10 位，需包含数字和其他字符。
           </div>
           <template v-if="mode === 'recover'">
             <label>确认新密码
@@ -347,7 +353,7 @@ async function submit() {
               type="checkbox"
               required
               v-model="form.confirmed"
-            />确认模拟身份信息，生成本人电子就诊卡</label
+            />确认资料与窗口核验一致，生成本人电子就诊卡</label
           >
           <p role="alert" v-if="error" class="danger">{{ error }}</p>
           <button type="submit" class="primary" :disabled="pending || restoring">
@@ -742,6 +748,8 @@ async function submit() {
   position: relative;
   margin-bottom: 17px;
 }
+.entry-form .entry-password.with-rules { margin-bottom: 6px; }
+.entry-form > .phone-challenge { margin-bottom: 14px; }
 .entry-form .entry-password #entry-password {
   padding-right: 64px;
 }

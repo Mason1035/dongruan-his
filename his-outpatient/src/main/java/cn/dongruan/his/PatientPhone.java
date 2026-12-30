@@ -13,15 +13,12 @@ final class PatientPhone {
     private final Access access;
     private final PatientIdentity identity;
     private final JdbcTemplate db;
-    private final DemoSms sms;
     private final HttpServletRequest request;
 
-    PatientPhone(Access access, PatientIdentity identity, JdbcTemplate db, DemoSms sms,
-            HttpServletRequest request) {
+    PatientPhone(Access access, PatientIdentity identity, JdbcTemplate db, HttpServletRequest request) {
         this.access = access;
         this.identity = identity;
         this.db = db;
-        this.sms = sms;
         this.request = request;
     }
 
@@ -50,20 +47,17 @@ final class PatientPhone {
 
     Binding forReset(String key) {
         return db.query(LOOKUP + "WHERE p.phone_key=?", BINDING, key).stream().findFirst()
-                .orElseThrow(() -> new Fault(403, "请核对已绑定的模拟手机号。未绑定或已解绑，请到服务窗口核验。"));
+                .orElseThrow(WindowCodes::invalid);
     }
 
     void remove(Binding b) {
         db.update("DELETE FROM demo_phone WHERE card_id=?", b.card());
     }
 
-    // Registering a card and binding a number succeed or roll back together.
-    String enroll(long card, String number, String challenge, String code) {
-        if ((number == null || number.isEmpty()) && challenge == null && code == null) return "";
-        requirePortal();
-        String key = identity.mobileKey(number);
-        sms.consume("register:" + key, key, challenge, code);
-        return store(card, number, key, null).masked();
+    String optionalKey(String number) {
+        if (number == null || number.isEmpty()) return "";
+        if (!available()) throw new Fault(403, "当前环境不支持模拟手机号");
+        return identity.mobileKey(number);
     }
 
     Binding store(long card, String number, String key, Binding prior) {

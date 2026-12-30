@@ -40,14 +40,15 @@ class PatientIdentityTest extends ClinicSupport {
         String id = testIdentity(26,"女");
         expect("", "POST", "/account/register", signupBody(null),400);
         expect("", "POST", "/account/register", signupBody(id.substring(0,17)+"!"),400);
-        var created = post("", "/account/register", signupBody(id));
+        var created = registerPatient(signupBody(id));
         long card = created.get("card").asLong();
         String digest=db.queryForObject("SELECT identity_digest FROM patient_identity WHERE card_id=?",String.class,card);
         assertThat(digest).matches("[0-9a-f]{64}").doesNotContain(id);
         assertThat(created.toString()).doesNotContain(id,digest,"idNumber");
         var auth = post("", "/login", Map.of("account",String.valueOf(card),"password","Demo-test-0202"));
         assertThat(get(auth.path("token").asText(),"/board").toString()).doesNotContain(id,digest,"idNumber");
-        expect("", "POST", "/account/register", signupBody(id),409);
+        expect("", "POST", "/account/register", signupBody(id),403);
+        expect("", "POST", "/account/register", verifiedRegistration(signupBody(id)),409);
         var draft = new HashMap<>(registration(1,today));
         draft.put("idNumber",id);
         String reg=role("REG");
@@ -64,7 +65,7 @@ class PatientIdentityTest extends ClinicSupport {
         var change=new HashMap<>(draft);
         change.put("idNumber",testIdentity(26,"女"));
         expect(reg,"POST","/payments",signup(change),409);
-        post("", "/account/register", signupBody(number));
+        registerPatient(signupBody(number));
         var settled=post(reg,payment+"/simulate",Map.of("result","SUCCESS"));
         assertThat(settled.at("/trade/payState").asText()).isEqualTo("FAILED");
         assertThat(settled.toString()).doesNotContain(number);
@@ -72,15 +73,16 @@ class PatientIdentityTest extends ClinicSupport {
 
     @Test void concurrentSignUpsAreUnique() throws Exception {
         String number = testIdentity(26,"女");
+        var verified = verifiedRegistration(signupBody(number));
         var barrier = new java.util.concurrent.CyclicBarrier(2);
         java.util.concurrent.Callable<Integer> create = () -> {
             barrier.await(10,java.util.concurrent.TimeUnit.SECONDS);
-            return run("", "POST", "/account/register", signupBody(number)).getResponse().getStatus();
+            return run("", "POST", "/account/register", verified).getResponse().getStatus();
         };
         var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
         try {
             var a=pool.submit(create);var b=pool.submit(create);
-            assertThat(List.of(a.get(),b.get())).containsExactlyInAnyOrder(200,409);
+            assertThat(List.of(a.get(),b.get())).containsExactlyInAnyOrder(200,403);
         } finally { pool.shutdownNow(); }
     }
 }

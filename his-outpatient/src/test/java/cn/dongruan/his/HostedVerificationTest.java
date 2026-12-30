@@ -1,0 +1,157 @@
+package cn.dongruan.his;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** Hosted teaching flags, isolated database. No network, provider or real patient data. */
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:hostedVerification;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        "spring.datasource.username=sa", "spring.datasource.password=", "spring.sql.init.mode=always",
+        "his.sample=true", "his.demo=false", "his.api-key="})
+@ActiveProfiles("mysql")
+@AutoConfigureMockMvc
+class HostedVerificationTest {
+    static final String ADMIN = UUID.randomUUID().toString(), REG = UUID.randomUUID().toString();
+    static final String ISSUE = "/account/window-code", REGISTER = "/account/register",
+            RESET = "/account/phone/reset-password", HSTS = "Strict-Transport-Security";
+    @DynamicPropertySource
+    static void keys(DynamicPropertyRegistry r) {
+        r.add("HIS_ADMIN_PASSWORD", () -> ADMIN);
+        r.add("HIS_R001_PASSWORD", () -> REG);
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired JdbcTemplate db;
+
+    private JsonNode submit(String path, String session, Object body, int expected) throws Exception {
+        var req = post("/api" + path).secure(true).with(r -> {
+            r.setRemoteAddr("192.0.2.18");
+            r.setServerName("demo.example.org");
+            return r;
+        }).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(body));
+        if (session != null) req.header("X-Session", session);
+        else req.header("X-Portal", "patient");
+        var reply = mvc.perform(req).andExpect(status().is(expected))
+                .andExpect(header().string(HSTS, "max-age=31536000"))
+                .andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse();
+        var result = json.readTree(reply.getContentAsByteArray());
+        if (!path.equals("/login")) {
+            assertThat(reply.getCookies()).isEmpty();
+            assertThat(result.path("list").has("token")).isFalse();
+        }
+        return result;
+    }
+
+    private String login(String user, String password) throws Exception {
+        return submit("/login", "", Map.of("account", user, "password", password), 200).at("/list/token").asText();
+    }
+
+    @Test
+    void staffApprovalPrecedesAnyAliasAndOnlyTheVerifiedFieldsCanBeRegistered() throws Exception {
+        String name = "实训小云", id = ClinicSupport.testIdentity(25, "女"), number = "13100007012";
+        String password = "Only-In-Tests-410";
+        var fields = new HashMap<String, Object>(Map.of("name", name, "idNumber", id, "gender", "女",
+                "age", 25, "mobile", number, "confirmed", true));
+        var signup = new HashMap<>(fields);
+        signup.put("password", password);
+        fields.put("purpose", "register");
+        int before = db.queryForObject("SELECT COUNT(*) FROM patient", Integer.class);
+        submit(REGISTER, null, signup, 403);
+        submit(ISSUE, null, fields, 401);
+        String reg = login("R001", REG);
+        fields.put("confirmed", false);
+        submit(ISSUE, reg, fields, 409);
+        fields.put("confirmed", true);
+        var approval = submit(ISSUE, reg, fields, 200).path("list");
+        assertThat(approval.toString()).doesNotContain(name, id, number, password);
+        String code = approval.path("code").asText();
+        assertThat(code).matches("[0-9]{8}");
+        signup.put("code", code);
+        for (var change : Map.of("name", "实训新名", "mobile", "13100007011",
+                "idNumber", ClinicSupport.testIdentity(25, "女")).entrySet()) {
+            var edited = new HashMap<>(signup);
+            edited.put(change.getKey(), change.getValue());
+            submit(REGISTER, null, edited, 403);
+        }
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM patient", Integer.class)).isEqualTo(before);
+        var created = submit(REGISTER, null, signup, 200).path("list");
+        long card = created.path("card").asLong();
+        assertThat(created.path("masked").asText()).isEqualTo("131****7012");
+        assertThat(created.toString()).doesNotContain(code, id, number);
+        submit(REGISTER, null, signup, 403);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM patient", Integer.class)).isEqualTo(before + 1);
+        submit(ISSUE, reg, fields, 409);
+
+        String patient = login(id, password);
+        String admin = login("ROOT", ADMIN);
+        var reset = Map.of("purpose", "reset", "name", name, "mobile", number, "card", card, "confirmed", true);
+        submit(ISSUE, patient, reset, 403);
+        submit(ISSUE, reg, reset, 403);
+        submit(ISSUE, admin, Map.of("purpose", "reset", "card", card, "name", "非本人",
+                "mobile", number, "confirmed", true), 409);
+        String resetCode = submit(ISSUE, admin, reset, 200).at("/list/code").asText();
+        submit(ISSUE, admin, reset, 429);
+        String updated = "Next-Only-In-Tests-411";
+        var proof = Map.of("mobile", number, "code", resetCode, "password", updated);
+        submit(RESET, null, proof, 200);
+        var replay = submit(RESET, null, proof, 403);
+        var unknown = submit(RESET, null, Map.of("mobile", "13100007019", "code", resetCode,
+                "password", updated), 403);
+        assertThat(unknown).isEqualTo(replay);
+        assertThat(replay.toString()).doesNotContain(number, resetCode, id);
+        assertThat(login(number, updated)).isNotBlank();
+        assertThat(db.queryForList("SELECT action_name FROM identity_event").toString())
+                .doesNotContain(number, id, code, resetCode, updated);
+    }
+
+    @Test
+    void anonymousPhoneCodeRoutesAreRetiredInHostedSampleMode() throws Exception {
+        for (String purpose : List.of("reset", "register", "bind")) {
+            mvc.perform(post("/api/account/phone/" + purpose + "-code").secure(true)
+                            .header("X-Portal", "patient").contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsBytes(Map.of("mobile", "13100007102"))))
+                    .andExpect(status().isNotFound()).andExpect(header().doesNotExist("Set-Cookie"))
+                    .andExpect(header().string(HSTS, "max-age=31536000"))
+                    .andExpect(jsonPath("$.list.demoCode").doesNotExist())
+                    .andExpect(jsonPath("$.list.code").doesNotExist());
+        }
+    }
+
+    @Test
+    void transportPolicyCoversDirectTlsTrustedProxyAndErrorsWithoutTrustingPublicHeaders() throws Exception {
+        mvc.perform(get("/api/hello")).andExpect(status().isOk()).andExpect(header().doesNotExist(HSTS));
+        mvc.perform(get("/patient").secure(true)).andExpect(status().isOk())
+                .andExpect(header().string(HSTS, "max-age=31536000"));
+        mvc.perform(get("/api/board").header("X-Forwarded-Proto", "https"))
+                .andExpect(status().isUnauthorized()).andExpect(header().string(HSTS, "max-age=31536000"));
+        mvc.perform(post("/api/login").header("X-Forwarded-Proto", "https").header("X-Portal", "admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(Map.of("account", "ROOT", "password", ADMIN))))
+                .andExpect(status().isOk()).andExpect(header().string(HSTS, "max-age=31536000"))
+                .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("Secure")));
+        mvc.perform(post("/api/login").with(r -> { r.setRemoteAddr("192.0.2.42"); return r; })
+                        .header("X-Forwarded-Proto", "https"))
+                .andExpect(status().isForbidden()).andExpect(header().doesNotExist(HSTS))
+                .andExpect(header().doesNotExist("Set-Cookie"));
+        mvc.perform(get("/api/hello").header("X-Forwarded-Proto", "http"))
+                .andExpect(status().isForbidden()).andExpect(header().doesNotExist(HSTS));
+    }
+}

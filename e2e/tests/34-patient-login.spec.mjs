@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { apiOk, testIdentity } from './helpers.mjs'
+import { apiOk, testIdentity, issueAtWindow } from './helpers.mjs'
 
 const btn = (p, name) => p.getByRole('button', { name, exact: true })
 
@@ -14,9 +14,8 @@ test('同一张卡可用身份证、绑定手机号和卡号登录，验证码�
   await page.getByPlaceholder('填写模拟姓名').fill('模拟青竹')
   await page.getByPlaceholder('请输入18位身份证号码').fill(identity)
   await page.locator('#register-mobile').fill(mobile)
-  await btn(page, '获取验证码').click()
-  const code = await page.locator('.phone-tip b').innerText()
-  await page.getByLabel('短信验证码').fill(code)
+  const code = await issueAtWindow(page, { name:'模拟青竹', idNumber:identity, mobile })
+  await page.locator('#register-otp').fill(code)
   await page.locator('#entry-password').fill(password)
   await page.locator('label.consent input').check()
   await btn(page, '确认建卡').click()

@@ -4,6 +4,7 @@ import static cn.dongruan.his.common.Domain.*;
 import static cn.dongruan.his.common.Domain.Role.PATIENT;
 import cn.dongruan.his.common.RestBean;
 import cn.dongruan.his.PatientPhone.Binding;
+import cn.dongruan.his.WindowCodes.Target;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import org.springframework.transaction.annotation.Isolation;
@@ -20,28 +21,25 @@ public class DemoPhoneController {
     private final PatientIdentity identity;
     private final CardSecurity security;
     private final PatientPhone phones;
-    private final DemoSms sms;
+    private final WindowCodes codes;
     private final HttpServletRequest request;
 
     DemoPhoneController(Access access, LoginSessions sessions, IdentityDirectory directory, PatientIdentity identity,
-            CardSecurity security, PatientPhone phones, DemoSms sms, HttpServletRequest request) {
+            CardSecurity security, PatientPhone phones, WindowCodes codes, HttpServletRequest request) {
         this.access = access;
         this.sessions = sessions;
         this.directory = directory;
         this.identity = identity;
         this.security = security;
         this.phones = phones;
-        this.sms = sms;
+        this.codes = codes;
         this.request = request;
     }
 
-    public record NumberInput(String mobile) {
-        @Override public String toString() { return "NumberInput[redacted]"; }
-    }
-    public record ResetInput(String mobile, String challenge, String code, String password) {
+    public record ResetInput(String mobile, String code, String password) {
         @Override public String toString() { return "ResetInput[redacted]"; }
     }
-    public record BindInput(String mobile, String challenge, String code, String password, String binding,
+    public record BindInput(String mobile, String code, String password, String binding,
             boolean confirmed) {
         @Override public String toString() { return "BindInput[redacted]"; }
     }
@@ -58,40 +56,19 @@ public class DemoPhoneController {
         return s;
     }
 
-    private RestBean<Status> status(Binding b) {
-        return new RestBean<>(b == null ? new Status("", "") : new Status(b.masked(), b.ref()));
+    private String binding(Access.Session s, Binding current) {
+        // Even an unbound card gets an opaque form handle tied to this owner session.
+        return LoginSessions.digest("phone-form:" + s.id() + ":" + (current == null ? "" : current.ref()));
+    }
+
+    private RestBean<Status> status(Access.Session s, Binding b) {
+        return new RestBean<>(new Status(b == null ? "" : b.masked(), binding(s, b)));
     }
 
     @GetMapping
     public RestBean<Status> status() {
-        return status(phones.current(owner().actor().ownerId()));
-    }
-
-    private String sendKey(NumberInput input) {
-        phones.requirePortal();
-        access.limit("sms-send:" + request.getRemoteAddr(), 18);
-        String key = identity.mobileKey(input.mobile());
-        access.limit("sms-number:" + key, 5);
-        return key;
-    }
-
-    @PostMapping("/register-code")
-    public RestBean<DemoSms.Message> registerCode(@RequestBody NumberInput input) {
-        String key = sendKey(input);
-        return new RestBean<>(sms.issue("register:" + key, key));
-    }
-
-    @PostMapping("/bind-code")
-    public RestBean<DemoSms.Message> bindCode(@RequestBody NumberInput input) {
         var s = owner();
-        access.limit("sms-bind:" + s.actor().ownerId(), 5);
-        String key = sendKey(input);
-        var prior = phones.current(s.actor().ownerId());
-        return new RestBean<>(sms.issue(bindSubject(s, prior), key));
-    }
-
-    private String bindSubject(Access.Session s, Binding prior) {
-        return "bind:" + s.id() + ":" + (prior == null ? "" : prior.ref());
+        return status(s, phones.current(s.actor().ownerId()));
     }
 
     private Binding verifyOwner(Access.Session s, String password, String previous, boolean confirmed) {
@@ -103,7 +80,7 @@ public class DemoPhoneController {
         if (!a.equals(directory.authenticate(a.account(), required(password, 72, "本人就诊卡密码"))))
             throw new Fault(403, "本人就诊卡密码不正确");
         Binding actual = phones.current(a.ownerId());
-        check((actual == null ? "" : actual.ref()).equals(previous), "绑定信息已变化，请刷新后再操作");
+        check(binding(s, actual).equals(previous), "绑定信息已变化，请刷新后再操作");
         return actual;
     }
 
@@ -113,11 +90,11 @@ public class DemoPhoneController {
         var s = owner();
         String key = identity.mobileKey(input.mobile());
         Binding prior = verifyOwner(s, input.password(), input.binding(), input.confirmed());
-        sms.consume(bindSubject(s, prior), key, input.challenge(), input.code());
+        codes.consume(Target.binding(s.actor().ownerId(), s.actor().revision(), prior, key), input.code());
         Binding updated = phones.store(s.actor().ownerId(), input.mobile(), key, prior);
         sessions.endOtherLogins(s);
         directory.log(s.actor().signature(), prior == null ? "绑定找回密码手机号" : "换绑找回密码手机号");
-        return status(updated);
+        return status(s, updated);
     }
 
     @PostMapping("/unbind")
@@ -129,32 +106,23 @@ public class DemoPhoneController {
         phones.remove(b);
         sessions.endOtherLogins(s);
         directory.log(s.actor().signature(), "解绑找回密码手机号");
-        return status(null);
-    }
-
-    private String resetSubject(Binding b) {
-        return "reset:" + b.ref() + ":" + b.revision();
-    }
-
-    @PostMapping("/reset-code")
-    public RestBean<DemoSms.Message> resetCode(@RequestBody NumberInput input) {
-        String key = sendKey(input);
-        return new RestBean<>(sms.issue(resetSubject(phones.forReset(key)), key));
+        return status(s, null);
     }
 
     @PostMapping("/reset-password")
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public RestBean<Object> resetPassword(@RequestBody ResetInput input) {
         phones.requirePortal();
-        access.limit("sms-reset:" + request.getRemoteAddr(), 15);
+        access.limit("phone-reset:" + request.getRemoteAddr(), 15);
         String key = identity.mobileKey(input.mobile());
+        access.limit("phone-verify:" + key, 12);
+        IdentityDirectory.validatePassword(input.password());
         Binding b = phones.forReset(key);
-        access.limit("sms-verify:" + key, 12);
         security.lock(b.card());
-        check(b.equals(phones.forReset(key)), "绑定信息已变化，请重新获取模拟验证码");
-        sms.consume(resetSubject(b), key, input.challenge(), input.code());
+        if (!b.equals(phones.forReset(key))) throw WindowCodes.invalid();
+        codes.consume(Target.reset(b, key), input.code());
         security.reset(b.card(), input.password());
-        directory.log("就诊卡 " + b.card(), "通过模拟手机号重置密码并撤回家庭授权");
+        directory.log("就诊卡 " + b.card(), "通过窗口核验和模拟手机号重置密码并撤回家庭授权");
         return new RestBean<>(Map.of("card", b.card()));
     }
 }

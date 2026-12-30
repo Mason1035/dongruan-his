@@ -2,13 +2,22 @@
 import { ref } from 'vue'
 import { api } from '../api'
 import { confirm, requestKey } from '../utils'
+import WindowVerification from './WindowVerification.vue'
 
+const verify = ref(false)
 const blank = () => ({ card: '', name: '', reason: '', password: '', confirmed: false, requestKey: requestKey() })
 const form = ref(blank()),
   busy = ref(false),
   error = ref(''),
   repeated = ref('')
 const result = ref<{ card: number }>()
+function openVerification() {
+  if (busy.value || verify.value) return
+  form.value = blank()
+  repeated.value = error.value = ''
+  result.value = undefined
+  verify.value = true
+}
 async function issue() {
   if (busy.value || result.value || !form.value.confirmed) return
   const request = { ...form.value, card: Number(form.value.card) }
@@ -46,7 +55,12 @@ async function issue() {
 }
 </script>
 <template>
-  <div class="card-issue">
+  <div class="tabs panel issue-tabs">
+    <button type="button" :class="{ on: !verify }" :disabled="busy" @click="verify = false">补发就诊凭据</button>
+    <button type="button" :class="{ on: verify }" :disabled="busy" @click="openVerification">窗口核验</button>
+  </div>
+  <WindowVerification v-if="verify" class="panel" />
+  <div v-else class="card-issue">
     <section class="panel pad">
       <div class="row">
         <I name="WalletCards" />
@@ -123,6 +137,7 @@ async function issue() {
   </div>
 </template>
 <style scoped>
+.issue-tabs { max-width: 1000px; margin-bottom: 16px; }
 .card-issue > .pad {
   padding: clamp(16px, 2.1vw, 26px);
   min-width: 0;

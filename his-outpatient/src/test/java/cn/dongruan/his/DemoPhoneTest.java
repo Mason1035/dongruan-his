@@ -19,6 +19,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 class DemoPhoneTest extends ClinicSupport {
     private static final String URL = "/account/phone", PASSWORD = "Example-Mobile-15";
     @Autowired JdbcTemplate db;
+    @Autowired PatientPhone phones;
+    @Autowired IdentityDirectory directory;
 
     private class Browser {
         // H2 only accepts loopback. Use distinct local clients for the second device and its rate limit.
@@ -46,34 +48,35 @@ class DemoPhoneTest extends ClinicSupport {
                 assertThat(login.isHttpOnly()).isTrue();
             }
             assertThat(res.getHeaders("Set-Cookie")).noneMatch(c -> c.startsWith("dr_phone_"));
-            if (path.equals(URL + "/reset-password") || path.equals(URL + "/reset-code")) {
+            if (path.equals(URL + "/reset-password")) {
                 assertThat(res.getCookies()).isEmpty();
                 assertThat(data.has("token")).isFalse();
             }
             return data;
         }
 
-        JsonNode code(String mobile, String type) throws Exception {
-            var message = call(URL + "/" + type + "-code", Map.of("mobile", mobile), 200);
-            assertThat(message.get("demoCode").asText()).matches("[0-9]{6}");
-            assertThat(message.toString()).doesNotContain(mobile);
-            return message;
+        Map<String, Object> bind(String mobile) throws Exception {
+            var prior = phones.current(card);
+            var target = WindowCodes.Target.binding(card, directory.version(card), prior, identity.mobileKey(mobile));
+            return new java.util.HashMap<>(Map.of("mobile", mobile, "code", windowCodes.issue(target).code(),
+                    "password", PASSWORD, "confirmed", true, "binding", call(URL, null, 200).get("binding").asText()));
         }
 
         void register() throws Exception {
-            card = post("", "/account/register", Map.of("idNumber", testIdentity(22, "女"), "name", "模拟手机", "age", 22, "gender", "女",
+            card = registerPatient(Map.of("idNumber", testIdentity(22, "女"), "name", "模拟手机", "age", 22, "gender", "女",
                     "password", PASSWORD, "confirmed", true)).path("card").asLong();
             signIn(card);
         }
 
         void signIn(long id) throws Exception {
+            card = id;
             call("/login", Map.of("account", Long.toString(id), "password", PASSWORD), 200);
         }
     }
 
-    private Map<String, Object> bind(String mobile, JsonNode code, String password, String binding) {
-        return Map.of("mobile", mobile, "challenge", code.get("challenge").asText(),
-                "code", code.get("demoCode").asText(), "password", password, "binding", binding, "confirmed", true);
+    private String resetCode(String number) {
+        String key = identity.mobileKey(number);
+        return windowCodes.issue(WindowCodes.Target.reset(phones.forReset(key), key)).code();
     }
 
     @Test
@@ -81,11 +84,11 @@ class DemoPhoneTest extends ClinicSupport {
         var owner = new Browser();
         String id = "51999920000229001X", number = "13100002031";
         int age = java.time.Period.between(java.time.LocalDate.of(2000, 2, 29), today).getYears();
-        long card = post("", "/account/register", Map.of("idNumber", id, "name", "模拟测试", "age", age,
+        long card = registerPatient(Map.of("idNumber", id, "name", "模拟测试", "age", age,
                 "gender", "男", "password", PASSWORD, "confirmed", true)).path("card").asLong();
         owner.signIn(card);
-        owner.call(URL + "/bind", bind(number, owner.code(number, "bind"), PASSWORD, ""), 200);
-        var smsCode = owner.code(number, "reset").path("demoCode").asText();
+        owner.call(URL + "/bind", owner.bind(number), 200);
+        var smsCode = resetCode(number);
         for (String input : new String[] {id, "  " + id.toLowerCase() + "  ", number, Long.toString(card)}) {
             var next = new Browser("::1");
             next.call("/login", Map.of("account", input, "password", smsCode), 401);
@@ -122,11 +125,10 @@ class DemoPhoneTest extends ClinicSupport {
         var owner = new Browser("::1");
         String first = "13500002112", second = "13500002113";
         owner.register();
-        var link = owner.call(URL + "/bind", bind(first, owner.code(first, "bind"), PASSWORD, ""), 200);
+        owner.call(URL + "/bind", owner.bind(first), 200);
         var another = new Browser();
         another.call("/login", Map.of("account", first, "password", PASSWORD), 200);
-        var changed = owner.call(URL + "/bind", bind(second, owner.code(second, "bind"), PASSWORD,
-                link.path("binding").asText()), 200);
+        var changed = owner.call(URL + "/bind", owner.bind(second), 200);
         another.call("/board", null, 401);
         another.call("/login", Map.of("account", first, "password", PASSWORD), 401);
         another.call("/login", Map.of("account", second, "password", PASSWORD), 200);
@@ -141,10 +143,10 @@ class DemoPhoneTest extends ClinicSupport {
     void patientLoginLimitIsSharedAcrossCardPhoneAndIdentityNumber() throws Exception {
         String id = testIdentity(22, "男"), number = "13600002112";
         var owner = new Browser("::1");
-        long card = post("", "/account/register", Map.of("idNumber", id, "name", "限流实训", "age", 22,
+        long card = registerPatient(Map.of("idNumber", id, "name", "限流实训", "age", 22,
                 "gender", "男", "password", PASSWORD, "confirmed", true)).path("card").asLong();
         owner.signIn(card);
-        owner.call(URL + "/bind", bind(number, owner.code(number, "bind"), PASSWORD, ""), 200);
+        owner.call(URL + "/bind", owner.bind(number), 200);
         String[] inputs = {id, number, Long.toString(card)};
         var device = new Browser();
         for (int i = 0; i < 16; i++)
@@ -159,23 +161,25 @@ class DemoPhoneTest extends ClinicSupport {
         var owner = new Browser();
         owner.register();
         assertThat(owner.call(URL, null, 200).get("masked").asText()).isEmpty();
-        owner.call(URL + "/bind-code", Map.of("mobile", "000"), 400);
-        var code = owner.code(mobile, "bind");
-        owner.call(URL + "/bind-code", Map.of("mobile", mobile), 429);
-        owner.call(URL + "/bind", bind(mobile, code, "incorrect", ""), 403);
-        owner.call(URL + "/bind", bind("13900001122", code, PASSWORD, ""), 403);
+        var grant = owner.bind(mobile);
+        grant.put("password", "incorrect");
+        owner.call(URL + "/bind", grant, 403);
+        grant.put("password", PASSWORD);
+        grant.put("mobile", "13900001122");
+        owner.call(URL + "/bind", grant, 403);
+        grant.put("mobile", mobile);
         var session = new Browser();
         session.signIn(owner.card);
-        session.call(URL + "/bind", bind(mobile, code, PASSWORD, ""), 409);
-        var bound = owner.call(URL + "/bind", bind(mobile, code, PASSWORD, ""), 200);
+        session.call(URL + "/bind", grant, 409);
+        var bound = owner.call(URL + "/bind", grant, 200);
         String reference = bound.get("binding").asText();
         assertThat(bound.get("masked").asText()).isEqualTo("139****1121");
         assertThat(owner.call(URL, null, 200)).isEqualTo(bound);
         assertThat(bound.has("trusted")).isFalse();
         session.call("/board", null, 401);
         var other = new Browser("::1");
-        other.call(URL + "/reset-code", Map.of("mobile", "13900001127"), 403);
-        var proof = reset(mobile, other.code(mobile, "reset"));
+        other.call(URL + "/reset-password", reset("13900001127", "00000000"), 403);
+        var proof = reset(mobile, resetCode(mobile));
         var wrong = new java.util.HashMap<>(proof);
         wrong.put("code", "bad");
         other.call(URL + "/reset-password", wrong, 403);
@@ -187,25 +191,26 @@ class DemoPhoneTest extends ClinicSupport {
         owner.call(URL, null, 401);
     }
 
-    private Map<String, Object> reset(String number, JsonNode otp) {
-        return Map.of("mobile", number, "challenge", otp.get("challenge").asText(),
-                "code", otp.get("demoCode").asText(), "password", "Reset-Mobile-26");
+    private Map<String, Object> reset(String number, String code) {
+        return Map.of("mobile", number, "code", code, "password", "Reset-Mobile-26");
     }
 
     @Test
     void registrationIsAtomicAndCrossDeviceResetCannotSignIn() throws Exception {
         var b = new Browser();
         String number = "13100000001";
-        var registration = b.code(number, "register");
+        String id = testIdentity(21, "女");
+        String registration = windowCodes.issue(WindowCodes.Target.registration(
+                identity.fingerprint(id, 21, "女"), "建卡绑号", identity.mobileKey(number))).code();
         var data = new java.util.HashMap<>(reset(number, registration));
-        data.putAll(Map.of("idNumber", testIdentity(21, "女"), "gender", "女", "age", 21, "name", "建卡绑号",
+        data.putAll(Map.of("idNumber", id, "gender", "女", "age", 21, "name", "建卡绑号",
                 "confirmed", true, "password", PASSWORD));
         data.put("mobile", "12900000001");
         b.call("/account/register", data, 400);
         data.put("mobile", number);
         data.put("code", "invalid");
         b.call("/account/register", data, 403);
-        data.put("code", registration.get("demoCode").asText());
+        data.put("code", registration);
         var created = b.call("/account/register", data, 200);
         assertThat(created.path("masked").asText()).isEqualTo("131****0001");
         assertThat(created.has("code")).isFalse();
@@ -218,11 +223,11 @@ class DemoPhoneTest extends ClinicSupport {
         trustee.register();
         trustee.call("/account/link", Map.of("code", owner.call("/account/invite", Map.of(), 200).asText()), 200);
         trustee.call("/account/switch", Map.of("card", card), 200);
-        b.call(URL + "/reset-password", reset(number, registration), 409);
+        b.call(URL + "/reset-password", reset(number, registration), 403);
         var fresh = new Browser("::1");
-        var code = fresh.code(number, "reset");
+        var code = resetCode(number);
         assertThat(code.toString()).doesNotContain(number, "131****0001", "card");
-        b.call(URL + "/reset-code", Map.of("mobile", number), 429);
+        assertThatThrownBy(() -> resetCode(number)).hasMessageContaining("30 秒");
         var proof = reset(number, code);
         var result = fresh.call(URL + "/reset-password", proof, 200);
         assertThat(result.path("card").asLong()).isEqualTo(card);
@@ -232,7 +237,7 @@ class DemoPhoneTest extends ClinicSupport {
         b.call("/board", null, 401);
         owner.call("/board", null, 401);
         trustee.call("/board", null, 401);
-        b.call(URL + "/reset-password", proof, 409);
+        b.call(URL + "/reset-password", proof, 403);
         b.call("/login", Map.of("account", "" + card, "password", PASSWORD), 401);
         b.call("/login", Map.of("account", "" + card, "password", proof.get("password")), 200);
         assertThat(b.call(URL, null, 200).path("masked").asText()).isEqualTo("131****0001");
@@ -242,7 +247,8 @@ class DemoPhoneTest extends ClinicSupport {
 
     @Test
     void retiredRoutesAreNotMapped() throws Exception {
-        for (String path : new String[] {URL + "/login", URL + "/login-code", "/account/recover"}) {
+        for (String path : new String[] {URL + "/login", URL + "/login-code", "/account/recover",
+                URL + "/reset-code", URL + "/register-code", URL + "/bind-code"}) {
             mvc.perform(request(HttpMethod.POST, "/api" + path).header("X-Portal", "patient")
                     .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
         }
@@ -253,13 +259,12 @@ class DemoPhoneTest extends ClinicSupport {
         var b = new Browser();
         b.register();
         String first = "13900001162", second = "13900001163";
-        String ref = b.call(URL + "/bind", bind(first, b.code(first, "bind"), PASSWORD, ""), 200)
-                .get("binding").asText();
+        b.call(URL + "/bind", b.bind(first), 200);
         var old = new Browser("::1");
-        var previous = reset(first, old.code(first, "reset"));
-        b.call(URL + "/bind", bind(second, b.code(second, "bind"), PASSWORD, ref), 200);
+        var previous = reset(first, resetCode(first));
+        b.call(URL + "/bind", b.bind(second), 200);
         old.call(URL + "/reset-password", previous, 403);
-        var proof = reset(second, b.code(second, "reset"));
+        var proof = reset(second, resetCode(second));
         post(role("ROOT"), "/account/reissue", Map.of("card", b.card, "name", "模拟手机", "reason", "窗口补卡",
                 "requestKey", key(), "confirmed", true, "password", "Reissue-Phone-1"));
         b.call(URL + "/reset-password", proof, 403);
@@ -273,17 +278,17 @@ class DemoPhoneTest extends ClinicSupport {
         var b = new Browser();
         a.register();
         b.register();
-        a.call(URL + "/bind", bind(number, a.code(number, "bind"), PASSWORD, ""), 200);
-        b.call(URL + "/bind", bind(number, b.code(number, "bind"), PASSWORD, ""), 409);
-        assertThat(b.call(URL, null, 200).path("binding").asText()).isEmpty();
+        a.call(URL + "/bind", a.bind(number), 200);
+        b.call(URL + "/bind", b.bind(number), 409);
+        assertThat(b.call(URL, null, 200).path("masked").asText()).isEmpty();
         var store = db.queryForMap("SELECT * FROM demo_phone WHERE card_id=?", a.card);
         assertThat(store.toString()).doesNotContain(number);
         assertThat(db.queryForObject("SELECT handset_key FROM demo_phone WHERE card_id=?", String.class, a.card)).isBlank();
         assertThat(db.queryForList("SELECT action_name FROM identity_event").toString()).doesNotContain(number);
-        var proof = reset(number, a.code(number, "reset"));
+        var proof = reset(number, resetCode(number));
         a.call("/account/password", Map.of("original", PASSWORD, "password", "Another-Example-21"), 200);
-        a.call(URL + "/reset-password", proof, 409);
-        a.code(number, "reset");
+        a.call(URL + "/reset-password", proof, 403);
+        resetCode(number);
         a.call("/board", null, 401);
     }
 
@@ -294,15 +299,15 @@ class DemoPhoneTest extends ClinicSupport {
         a.register();
         b.register();
         String number = "13800001234";
-        var bound = a.call(URL + "/bind", bind(number, a.code(number, "bind"), PASSWORD, ""), 200);
+        var bound = a.call(URL + "/bind", a.bind(number), 200);
         db.update("UPDATE demo_phone SET handset_key=? WHERE card_id=?", "a".repeat(64), a.card);
         var device = new Browser("::1");
-        var proof = reset(number, device.code(number, "reset"));
+        var proof = reset(number, resetCode(number));
         a.call(URL + "/unbind", Map.of("password", PASSWORD, "binding", bound.get("binding").asText(),
                 "confirmed", true), 200);
-        b.call(URL + "/bind", bind(number, b.code(number, "bind"), PASSWORD, ""), 200);
-        device.call(URL + "/reset-password", proof, 409);
-        var next = reset(number, device.code(number, "reset"));
+        b.call(URL + "/bind", b.bind(number), 200);
+        device.call(URL + "/reset-password", proof, 403);
+        var next = reset(number, resetCode(number));
         var result = new Browser().call(URL + "/reset-password", next, 200);
         assertThat(result.get("card").asLong()).isEqualTo(b.card);
         a.call("/board", null, 200);
@@ -319,10 +324,10 @@ class DemoPhoneTest extends ClinicSupport {
         proxy.call("/account/link", Map.of("code", invite.asText()), 200);
         proxy.call("/account/switch", Map.of("card", member.card), 200);
         proxy.call(URL, null, 403);
-        proxy.call(URL + "/bind-code", Map.of("mobile", "13900001140"), 403);
+        proxy.call(URL + "/bind", Map.of("mobile", "13900001140"), 403);
         proxy.call(URL + "/unbind", Map.of("password", PASSWORD, "binding", "", "confirmed", true), 403);
         for (String portal : new String[] {"workbench", "admin", "patient", ""}) {
-            var req = request(HttpMethod.POST, "/api" + URL + "/reset-code").header("X-Portal", portal)
+            var req = request(HttpMethod.POST, "/api" + URL + "/reset-password").secure(true).header("X-Portal", portal)
                     .contentType(MediaType.APPLICATION_JSON).content("{}");
             if (portal.equals("patient")) req.with(r -> { r.setRemoteAddr("192.0.2.12"); return r; });
             mvc.perform(req).andExpect(status().isForbidden())
@@ -354,14 +359,14 @@ class DemoPhoneTest extends ClinicSupport {
         var identity = new PatientIdentity(db, "af".repeat(32), "jdbc:mysql://localhost/unused");
         var teaching = new Access(env, false, true, "Demo-Test-Secret-28");
         var ordinary = new Access(env, false, false, "Demo-Test-Secret-28");
-        var service = new PatientPhone(teaching, identity, db, new DemoSms(), req);
+        var service = new PatientPhone(teaching, identity, db, req);
         req.addHeader("X-Forwarded-Proto", "https");
         assertThat(service.available()).isFalse();
         req.setSecure(true);
         assertThat(service.available()).isTrue();
-        assertThat(new PatientPhone(ordinary, identity, db, new DemoSms(), req).available()).isFalse();
+        assertThat(new PatientPhone(ordinary, identity, db, req).available()).isFalse();
         assertThat(new PatientPhone(teaching, new PatientIdentity(db, "", "jdbc:mysql://localhost/unused"),
-                db, new DemoSms(), req).available()).isFalse();
+                db, req).available()).isFalse();
         service.requirePortal();
         req.addHeader("Sec-Fetch-Site", "cross-site");
         assertThatThrownBy(service::requirePortal).isInstanceOf(cn.dongruan.his.common.Domain.Fault.class);

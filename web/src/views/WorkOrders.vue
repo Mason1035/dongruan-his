@@ -15,6 +15,7 @@ import { useHis } from '../store'
 import { money, ticket, vid, matches, status, time, kinds } from '../utils'
 import { usePages } from '../records'
 import OrderActions from './OrderActions.vue'
+import WindowVerification from './WindowVerification.vue'
 import TradeList from './TradeList.vue'
 import CashLedger from './CashLedger.vue'
 import StockMovements from './StockMovements.vue'
@@ -34,7 +35,7 @@ const q = ref(''),
   filter = ref(billing ? 'UNPAID' : 'PAID')
 const tabset = computed(() => {
   if (billing)
-    return { UNPAID: '待收费', PAID: '可退费', REFUNDED: '已退费', ledger: '收支流水', trades: '支付记录' }
+    return { UNPAID: '待收费', PAID: '可退费', REFUNDED: '已退费', ledger: '收支流水', trades: '支付记录', verify: '建卡核验' }
   if (isRx)
     return {
       PAID: '待发药',
@@ -121,7 +122,8 @@ watch(()=>p.jump,async jump=>{
         ><small v-if="k === 'stock' && h.low.length">{{ h.low.length }} 项预警</small>
       </button>
     </div>
-    <TradeList v-if="billing && filter === 'trades'" />
+    <WindowVerification v-if="billing && filter === 'verify'" registration-only />
+    <TradeList v-else-if="billing && filter === 'trades'" />
     <CashLedger v-else-if="billing && filter === 'ledger'" />
     <StockMovements v-else-if="isRx && filter === 'moves'" />
     <Stockroom v-else-if="isRx && filter === 'stock'" />

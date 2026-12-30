@@ -66,7 +66,7 @@ public class Access {
         response.addHeader("Set-Cookie",
                 ResponseCookie.from("dr_" + selector, value)
                         .httpOnly(true)
-                        .secure(r.isSecure() || "https".equals(r.getHeader("X-Forwarded-Proto")))
+                        .secure(https(r))
                         .sameSite("Strict")
                         .path("/api")
                         .maxAge(age)
@@ -157,10 +157,22 @@ public class Access {
 
     private static final Set<String> LOCAL = Set.of("127.0.0.1", "::1", "[::1]", "0:0:0:0:0:0:0:1", "localhost");
 
+    // Only the loopback reverse proxy can assert TLS. It overwrites the forwarding headers.
+    static boolean https(HttpServletRequest req) {
+        return req.isSecure() || (LOCAL.contains(req.getRemoteAddr())
+                && "https".equals(req.getHeader("X-Forwarded-Proto"))
+                && Collections.list(req.getHeaders("X-Forwarded-Proto")).size() == 1);
+    }
+
+    static boolean directLocal(HttpServletRequest req) {
+        return LOCAL.contains(req.getRemoteAddr()) && LOCAL.contains(req.getServerName())
+                && req.getHeader("Forwarded") == null && req.getHeader("X-Forwarded-For") == null
+                && req.getHeader("X-Forwarded-Host") == null && req.getHeader("X-Forwarded-Proto") == null
+                && req.getHeader("X-Real-IP") == null;
+    }
+
     boolean privateChannel(HttpServletRequest req) {
-        boolean local = LOCAL.contains(req.getRemoteAddr());
-        if (demo) return local && LOCAL.contains(req.getServerName());
-        return req.isSecure() || (local && "https".equals(req.getHeader("X-Forwarded-Proto")));
+        return demo ? directLocal(req) : https(req);
     }
 
     public Signed login(Login l, HttpServletRequest req) {

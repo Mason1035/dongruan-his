@@ -3,6 +3,7 @@ import {
   apiCall,
   apiOk,
   cancelVisitIfActive,
+  issueAtWindow,
   loginViaUI,
   makeRequestKey,
   registerSamplePatient,
@@ -16,13 +17,13 @@ const fits = async (page) => {
     .toBeLessThanOrEqual(0)
 }
 
-async function verifyMobile(page, mobile) {
-  await page.getByLabel('模拟手机号', { exact: true }).fill(mobile)
-  await button(page, '获取验证码').click()
-  await expect(page.getByLabel('模拟手机号', { exact: true })).toHaveValue(mobile.slice(0, 3) + '****' + mobile.slice(-4))
-  const otp = page.locator('.phone-tip b')
-  await expect(otp).toHaveText(/^\d{6}$/)
-  await page.getByLabel('短信验证码').fill(await otp.innerText())
+async function verifyMobile(page, purpose, card, name, mobile) {
+  const number = page.locator('#' + purpose + '-mobile')
+  await number.fill(mobile)
+  await number.blur()
+  await expect(number).toHaveValue(mobile.slice(0, 3) + '****' + mobile.slice(-4))
+  await expect(button(page, '获取验证码')).toHaveCount(0)
+  await page.locator('#' + purpose + '-otp').fill(await issueAtWindow(page, {purpose, card, name, mobile}))
 }
 
 async function visitCode(page, action) {
@@ -70,7 +71,7 @@ test('模拟手机号补绑与重置密码、电子码核验报到、实体卡�
   await fits(page)
   await profile(page)
   await button(page, '绑定手机号').click()
-  await verifyMobile(page, mobile)
+  await verifyMobile(page, 'bind', card, name, mobile)
   await page.getByLabel('本人就诊卡密码').fill(password)
   await page.locator('.phone-consent input').check()
   await fits(page)
@@ -81,7 +82,7 @@ test('模拟手机号补绑与重置密码、电子码核验报到、实体卡�
   await page.reload()
   await expect(button(page, '手机号登录')).toHaveCount(0)
   await button(page, '忘记密码').click()
-  await verifyMobile(page, mobile)
+  await verifyMobile(page, 'reset', card, name, mobile)
   await fits(page)
   await page.locator('#entry-password').fill(updated)
   await page.getByLabel('确认新密码').fill(updated)

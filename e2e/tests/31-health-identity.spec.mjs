@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { loginViaUI, apiOk, testIdentity } from './helpers.mjs'
+import { loginViaUI, apiOk, testIdentity, issueAtWindow } from './helpers.mjs'
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: typeof name === 'string' })
 const fit = async page => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -33,6 +33,8 @@ test('初诊必须核对证件，重复建卡不发新卡，浏览器不持久�
   await fit(page)
   await page.evaluate(() => window.scrollTo(0,0))
   await shot(page,'card')
+  const code = await issueAtWindow(page, {name: '教学青禾', idNumber: id})
+  await page.locator('#register-otp').fill(code)
   const result = page.waitForResponse(r => r.url().endsWith('/api/account/register'))
   await submit.click()
   expect(await (await result).text()).not.toContain(id)
@@ -40,8 +42,9 @@ test('初诊必须核对证件，重复建卡不发新卡，浏览器不持久�
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(id)
   const other = await context.newPage()
   await (await start(other)).fill(id.toLowerCase())
+  await other.locator('#register-otp').fill(code)
   await other.locator('form.entry-form button[type=submit]').click()
-  await expect(other.locator('form.entry-form [role=alert]')).toContainText('已建卡')
+  await expect(other.locator('form.entry-form [role=alert]')).toContainText('窗口核验码有误')
   await button(other,'返回登录').click()
   await button(other,'自助建卡').click()
   await expect(other.getByPlaceholder('请输入18位身份证号码')).toHaveValue('')

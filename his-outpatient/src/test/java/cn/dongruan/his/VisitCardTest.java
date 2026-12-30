@@ -16,7 +16,7 @@ class VisitCardTest extends ClinicSupport {
 
     private Person create() throws Exception {
         String pass = "Registration-07-" + key();
-        var id = post("", "/account/register", Map.of("idNumber", testIdentity(22, "男"), "name", "测试就诊码", "age", 22, "gender", "男",
+        var id = registerPatient(Map.of("idNumber", testIdentity(22, "男"), "name", "测试就诊码", "age", 22, "gender", "男",
                 "confirmed", true, "password", pass)).path("card").asLong();
         return new Person(post("", "/login", Map.of("account", Long.toString(id), "password", pass))
                 .path("token").asText(), id);

@@ -19,6 +19,16 @@ public class Headers extends OncePerRequestFilter {
         if (req.getRequestURI().startsWith("/api/") || req.getRequestURI().equals("/")
                 || req.getRequestURI().endsWith("html"))
             res.setHeader("Cache-Control", "no-store");
+        if (Access.https(req)) {
+            res.setHeader("Strict-Transport-Security", "max-age=31536000");
+        } else if (!Access.directLocal(req)) {
+            // The TLS edge owns redirects. Never redirect credentials to an untrusted Host.
+            res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            res.setHeader("Cache-Control", "no-store");
+            res.setContentType("application/json;charset=UTF-8");
+            res.getWriter().write("{\"status\":403,\"msg\":\"请通过 HTTPS 访问\"}");
+            return;
+        }
         chain.doFilter(req, res);
     }
 }

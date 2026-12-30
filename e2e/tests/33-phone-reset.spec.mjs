@@ -1,17 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { apiOk, testIdentity } from './helpers.mjs'
+import { apiOk, testIdentity, issueAtWindow } from './helpers.mjs'
 
 const btn = (p, name) => p.getByRole('button', { name, exact: true })
 const fits = async p => {
   expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }
-const sms = async p => {
-  await btn(p, '获取验证码').click()
-  const shown = p.locator('.phone-tip b')
-  await expect(shown).toHaveText(/^[0-9]{6}$/)
-  await p.getByLabel('短信验证码').fill(await shown.innerText())
-}
-
 test('手机号校验、建卡即绑定、跨设备模拟找回及卡号密码重新登录', async ({ page, context, browser, baseURL }) => {
   const errors = [], network = []
   function monitor(p) {
@@ -37,8 +30,8 @@ test('手机号校验、建卡即绑定、跨设备模拟找回及卡号密码�
   const phone = page.locator('#register-mobile')
   for (const bad of ['11', '12900001111', '139000011112', '1390000111a', '+8613900001111']) {
     await phone.fill(bad)
-    await btn(page, '获取验证码').click()
-    await expect(page.locator('.phone-error')).toContainText('11 位')
+    await phone.blur()
+    await expect(page.locator('.mobile-number [role=alert]')).toContainText('11 位')
     await fits(page)
   }
   expect(network).not.toContain('/api/account/phone/register-code')
@@ -53,9 +46,10 @@ test('手机号校验、建卡即绑定、跨设备模拟找回及卡号密码�
   await phone.focus()
   await expect(phone).toHaveValue(number)
   await btn(page, '确认建卡').click()
-  await expect(page.locator('.entry-form [role=alert]')).toContainText('模拟验证码')
+  await expect(page.locator('#register-otp')).toBeFocused()
   expect(network).not.toContain('/api/account/register')
-  await sms(page)
+  await expect(btn(page, '获取验证码')).toHaveCount(0)
+  await page.locator('#register-otp').fill(await issueAtWindow(page, {name:'模拟云杉', idNumber:fake, mobile:number}))
   await expect(phone).toHaveValue(masked)
   await fits(page)
   const registration = page.waitForResponse(r => r.url().endsWith('/api/account/register'))
@@ -91,7 +85,11 @@ test('手机号校验、建卡即绑定、跨设备模拟找回及卡号密码�
     await expect(resetMobile).toHaveValue('131****0001')
     await resetMobile.fill(number)
     await expect(resetMobile).toHaveValue(number)
-    await sms(device)
+    await resetMobile.blur()
+    await expect(btn(device, '获取验证码')).toHaveCount(0)
+    await expect(device.locator('#reset-otp')).toHaveValue('')
+    const otp = await issueAtWindow(device, {purpose:'reset', name:'模拟云杉', card:created.card, mobile:number})
+    await device.locator('#reset-otp').fill(otp)
     await expect(device.locator('#reset-mobile')).toHaveValue(masked)
     await expect(device.locator('.entry-form')).not.toContainText(number)
     await fits(device)
@@ -114,7 +112,8 @@ test('手机号校验、建卡即绑定、跨设备模拟找回及卡号密码�
     expect(network.slice(resetStart)).not.toContain('/api/login')
     expect(network.some(path => path.startsWith('/api/account/phone/login'))).toBe(false)
     const storage = await device.evaluate(() => JSON.stringify([localStorage, sessionStorage]))
-    for (const secret of [original, changed, number, fake]) expect(storage).not.toContain(secret)
+    expect(network.some(path => path.endsWith('-code'))).toBe(false)
+    for (const secret of [original, changed, number, fake, otp]) expect(storage).not.toContain(secret)
     await device.locator('#entry-password').fill(changed)
     await btn(device, '登录').click()
     await expect(device.locator('.care-app')).toBeVisible()

@@ -97,7 +97,7 @@ class VisitIntakeTest extends ClinicSupport {
     @Test
     void reschedulingInvalidatesContentAndConsentEvenForTheSamePhysician() throws Exception {
         String pass="Testonly-"+key();
-        var card=post("","/account/register",Map.of("idNumber", testIdentity(27, "女"), "name","改约测试","age",27,"gender","女","password",pass,"confirmed",true));
+        var card=registerPatient(Map.of("idNumber", testIdentity(27, "女"), "name","改约测试","age",27,"gender","女","password",pass,"confirmed",true));
         String owner=post("","/login",Map.of("account",card.get("card").asText(),"password",pass)).get("token").asText();
         var draft=new HashMap<>(registration(1,today.plusDays(2)));
         draft.put("slot","08:00");

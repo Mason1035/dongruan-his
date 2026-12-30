@@ -15,8 +15,7 @@ class AppointmentTest extends ClinicSupport {
 
     private String freshPatient() throws Exception {
         String pwd = "Testonly-" + key();
-        var card = post("", "/account/register",
-                Map.of("idNumber", testIdentity(27, "女"), "name", "预约测试", "age", 27, "gender", "女", "password", pwd, "confirmed", true));
+        var card = registerPatient(Map.of("idNumber", testIdentity(27, "女"), "name", "预约测试", "age", 27, "gender", "女", "password", pwd, "confirmed", true));
         return post("", "/login", Map.of("account", card.get("card").asText(), "password", pwd))
                 .get("token")
                 .asText();

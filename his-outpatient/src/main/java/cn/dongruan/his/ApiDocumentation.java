@@ -29,7 +29,7 @@ class ApiDocumentation {
     @Bean
     OpenApiCustomizer portalRules() {
         Set<String> open = Set.of("/api/hello", "/api/login", "/api/account/register",
-                "/api/account/phone/register-code", "/api/account/phone/reset-code", "/api/account/phone/reset-password",
+                "/api/account/phone/reset-password",
                 "/api/appointments/week", "/api/screen", "/api/screen/events");
         return api -> {
             api.getPaths().remove("/api/demo/{role}");
@@ -52,6 +52,12 @@ class ApiDocumentation {
                 op.setTags(List.of(area));
                 if (path.equals("/api/login"))
                     op.setDescription("患者可用就诊卡号、建卡时登记的身份证号或已绑定手机号和原密码登录。验证码不能登录。医护与管理入口沿用工号。");
+                if (path.equals("/api/account/window-code"))
+                    op.setDescription("当面核验后签发一次性核验码。挂号员只能办理建卡，管理员还可办理绑号与密码重置。");
+                if (path.equals("/api/account/register"))
+                    op.setDescription("提交与窗口核验一致的姓名、证件、可选模拟手机号及建卡核验码。绑定号码须从患者入口提交。");
+                if (path.equals("/api/account/phone/reset-password"))
+                    op.setDescription("凭已绑定的模拟手机号和窗口签发的重置核验码设置新密码。不会自动登录。");
                 boolean phone = path.startsWith("/api/account/phone");
                 if (!guest || phone || path.equals("/api/login") || path.equals("/api/appointments/week")) {
                     var entry = new StringSchema();

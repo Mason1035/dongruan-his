@@ -124,7 +124,7 @@ class ReconciliationTest extends ClinicSupport {
     @Test
     void onlineRegistrationRefundAtCounterBelongsToRefundDayButNeverToDrawerCash() throws Exception {
         String reg = role("REG"), password = "Testonly-" + key();
-        var account = post("", "/account/register", Map.of("idNumber", testIdentity(26, "女"), "name","代退测试","age",26,"gender","女",
+        var account = registerPatient(Map.of("idNumber", testIdentity(26, "女"), "name","代退测试","age",26,"gender","女",
                 "password",password,"confirmed",true));
         String patient = post("", "/login", Map.of("account",account.path("card").asText(),"password",password))
                 .path("token").asText();

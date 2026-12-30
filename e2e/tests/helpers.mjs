@@ -94,12 +94,51 @@ export function testIdentity(age = 26, gender = '女') {
   return base + '10X98765432'[sum]
 }
 
+/** Only the isolated local test instance has these teaching staff. Use a separate browser context. */
+export async function issueAtWindow(page, {purpose = 'register', name, idNumber, mobile, card}) {
+  const origin = new URL(page.url()).origin
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error('仅支持本机测试服务')
+  const ctx = await page.context().browser().newContext({baseURL: origin, viewport: {width: 1366, height: 860}})
+  try {
+    const staff = await ctx.newPage()
+    if (purpose === 'register') {
+      await loginViaUI(staff, '/workbench', 'R001', 'Demo-2026-R001')
+      await staff.getByRole('button', { name: '建卡核验', exact: true }).click()
+    } else {
+      await loginViaUI(staff, '/admin', 'ROOT', 'Demo-2026-ROOT')
+      await staff.getByRole('link', { name: '就诊卡补发' }).click()
+      await staff.getByRole('button', { name: '窗口核验' }).click()
+      await staff.getByRole('combobox', { name: '办理事项' }).selectOption(purpose)
+    }
+    const pane = staff.getByRole('region', {name: '窗口核验'})
+    await pane.getByLabel('就诊人姓名').fill(name)
+    if (idNumber) await pane.getByPlaceholder('请输入18位身份证号码').fill(idNumber)
+    if (card) await pane.getByLabel('原就诊卡号').fill(String(card))
+    if (mobile) await pane.locator('#window-mobile').fill(mobile)
+    const issue = pane.getByRole('button', { name: '签发核验码' })
+    await expect(issue).toBeDisabled()
+    await pane.getByRole('checkbox').check()
+    await issue.click()
+    const result = pane.getByTestId('window-code')
+    await expect(result).toHaveText(/^[0-9]{8}$/)
+    const code = await result.innerText()
+    await pane.getByRole('button', { name: '完成交接并隐藏' }).click()
+    await expect(result).toHaveCount(0)
+    expect(await staff.evaluate(() => JSON.stringify([sessionStorage, localStorage]))).not.toContain(code)
+    return code
+  } finally {
+    await ctx.close()
+  }
+}
+
 /** 真实注册一张虚构患者卡（注意后端 /api/account/register IP 限流 10 次/分钟） */
 export async function registerSamplePatient(page, { name, gender = '女', age = 26, password }) {
   await page.goto('/patient', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: '自助建卡' }).click()
   await page.locator('input[placeholder="填写模拟姓名"]').fill(name)
-  await page.getByPlaceholder('请输入18位身份证号码').fill(testIdentity(age, gender))
+  const idNumber = testIdentity(age, gender)
+  await page.getByPlaceholder('请输入18位身份证号码').fill(idNumber)
+  await page.locator('#register-otp').fill(await issueAtWindow(page, { name, idNumber }))
   await page.locator('#entry-password').fill(password)
   await page.locator('label.consent input[type="checkbox"]').check()
   // A long single-worker suite may reach the real ten-per-minute limit. Only retry

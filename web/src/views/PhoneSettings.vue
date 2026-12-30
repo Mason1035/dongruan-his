@@ -59,8 +59,8 @@ async function save() {
         <button v-if="status.masked" type="button" class="link danger" @click="edit('unbind')">解绑</button>
       </div>
     </div>
-    <p>绑定后可用手机号和就诊卡密码登录，也可跨设备找回密码。验证码不能登录。</p>
-    <p>教学模拟不发送短信，知道号码的人就能获取模拟验证码。请只绑定虚构号码。</p>
+    <p>绑定后可用手机号和就诊卡密码登录，也可跨设备找回密码。核验码不能登录。</p>
+    <p>绑定或更换号码前，请到服务窗口核验本人身份并领取绑号核验码。仅使用虚构号码。</p>
     <form v-if="mode" @submit.prevent="save">
       <PhoneChallenge
         v-if="mode === 'bind'"

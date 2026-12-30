@@ -41,7 +41,7 @@ abstract class ClinicSupport {
     }
 
     MvcResult run(String token, String method, String path, Object data) throws Exception {
-        var req = request(HttpMethod.valueOf(method), "/api" + path).header("X-Session", token).with(r -> {
+        var req = request(HttpMethod.valueOf(method), "/api" + path).secure(true).header("X-Session", token).with(r -> {
             r.setRemoteAddr(clientAddress);
             return r;
         });
@@ -56,6 +56,23 @@ abstract class ClinicSupport {
         assertThat(response.getStatus()).as("%s %s %s", method, path, root.path("msg")).isEqualTo(code);
         assertThat(root.path("status").asInt()).isEqualTo(code);
         return root.get("list");
+    }
+
+    @Autowired WindowCodes windowCodes;
+    @Autowired PatientIdentity identity;
+
+    // Fixtures use a trusted issuer. Window permissions and field matching have dedicated HTTP tests.
+    Map<String, Object> verifiedRegistration(Map<String, ?> data) {
+        var copy = new java.util.HashMap<String, Object>(data);
+        var digest = identity.fingerprint((String) data.get("idNumber"), (Integer) data.get("age"),
+                (String) data.get("gender"));
+        var approval = WindowCodes.Target.registration(digest, (String) data.get("name"), "");
+        copy.put("code", windowCodes.issue(approval).code());
+        return copy;
+    }
+
+    JsonNode registerPatient(Map<String, ?> data) throws Exception {
+        return post("", "/account/register", verifiedRegistration(data));
     }
 
     JsonNode post(String token, String path, Object data) throws Exception {
@@ -106,7 +123,7 @@ abstract class ClinicSupport {
     // Limit buckets are keyed by account. Use an actual fresh card instead of sharing the global demo account.
     String newTestPatient() throws Exception {
         String pass = "Test-Only-" + key().substring(0, 12);
-        var card = post("", "/account/register", Map.of("name", "教学问答", "age", 26, "gender", "女",
+        var card = registerPatient(Map.of("name", "教学问答", "age", 26, "gender", "女",
                 "idNumber", testIdentity(26, "女"), "confirmed", true, "password", pass));
         return post("", "/login", Map.of("account", card.path("card").asText(), "password", pass))
                 .path("token").asText();
