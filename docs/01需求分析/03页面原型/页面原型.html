@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>页面原型 · 东软云医疗 4.1.0</title>
+<style>
+:root{color-scheme:light;--base:#132f3f;--accent:#07645f;--quiet:#4e6572;--line:#d4e2e3;font:15px/1.55 "PingFang SC","Microsoft YaHei",sans-serif;color:var(--base);background:#f0f5f6}
+*{box-sizing:border-box}body,h1,h2,p,figure,ul{margin:0}button,select,a{font:inherit;color:inherit}button,select{cursor:pointer;border:1px solid var(--line);border-radius:7px;background:white;min-height:39px;padding:6px 13px}button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #e07d16;outline-offset:2px}button:disabled{opacity:.35;cursor:default}button:enabled:hover{border-color:#0a7f77;color:var(--accent);background:#ecf9f6}button.accent,.accent:enabled:hover{background:var(--accent);color:white;border-color:var(--accent)}button.accent:hover{background:#004949}a{text-decoration:none}.muted{color:var(--quiet)}
+#cover{max-width:1160px;min-height:100dvh;margin:auto;display:grid;align-items:center;gap:5%;grid-template-columns:1fr 1fr;padding:54px 32px}
+#cover img{width:100%;border:1px solid var(--line);box-shadow:0 16px 40px #072d4219;border-radius:10px;display:block}
+#cover .tag{font-weight:600;letter-spacing:.08em;color:var(--accent);padding-bottom:16px;border-bottom:2px solid var(--accent)}
+#cover h1{font-size:clamp(27px,3vw,40px);margin-top:8vh;letter-spacing:.02em}
+#cover h2{font-size:clamp(26px,3vw,38px);color:var(--accent);margin-bottom:5vh}
+#cover p{padding-bottom:7px}
+#cover label{display:inline-block;min-width:52px;color:var(--quiet)}
+#cover button{margin:28px 0 13px;padding:11px 28px}
+#cover figcaption{font-size:13px;color:var(--quiet);margin-top:16px}
+[hidden]{display:none!important}
+header{display:flex;gap:10px;align-items:center;padding:10px 18px;background:white;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header strong{font-size:17px}header .index{margin-right:auto;color:var(--quiet);font-variant-numeric:tabular-nums}
+.frame{display:grid;grid-template-columns:216px minmax(0,1fr);height:calc(100dvh - 61px);min-height:520px}
+aside{background:white;padding:15px 12px;border-right:1px solid var(--line);overflow:auto}
+aside p{color:#4a6674;font-size:12px;letter-spacing:.09em;padding:13px 12px 7px}
+aside a{display:flex;align-items:center;gap:10px;padding:8px 9px;border-radius:6px;font-size:14px}
+aside a span{color:#617783;font-size:12px;font-variant-numeric:tabular-nums}
+aside a:hover{background:#f4f7f8}aside a[aria-current]{color:#005c54;background:#dff2ed;font-weight:600}
+main{min-width:0;display:flex;flex-direction:column;gap:10px;padding:14px clamp(16px,2vw,32px) 16px;overflow:auto}
+main h1{font-size:21px;line-height:1.4}#desc{font-size:14px;color:var(--quiet);padding-top:3px}
+#art{flex:1;min-height:280px;display:grid;place-items:center;overflow:auto}
+#paper{position:relative;line-height:0;box-shadow:0 2px 8px #14394924;max-width:none}
+#page{width:100%;height:100%;display:block}
+.hot{position:absolute;border:2px solid transparent;border-radius:4px}
+.hints .hot,.hot:focus-visible,.hot:hover{border-color:#098a82;background:#00c8ad12;box-shadow:0 0 0 1px #fff}
+.hints .hot::after{content:'';position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:#08786e;box-shadow:0 0 0 2px white}
+.hot:hover{background:#00a69b30}
+nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
+nav a{padding:7px 13px;background:white;border:1px solid #b5d4d0;border-radius:6px;color:#005e57;font-size:14px}nav a:hover{background:#dff2ed;border-color:#14817c}
+#jump{display:none}header .muted{font-size:13px}
+@media(max-width:900px){
+#cover{grid-template-columns:1fr;align-content:center;gap:32px;max-width:620px;padding:33px 22px}
+#cover h1{margin-top:26px}#cover h2{margin-bottom:27px}
+aside{display:none}#jump{display:block;width:100%;background:#fff;min-height:43px}
+header{gap:7px;padding:10px}header strong{font-size:15px}header button{min-height:40px;font-size:13px;padding:6px 9px}
+header .muted{display:none}.frame{display:block;height:auto;min-height:0}
+main{padding:13px 12px 24px}main h1{font-size:19px}#art{min-height:0;display:block;padding:4px 0}
+#paper{margin:auto}nav a{padding:9px 12px}#count{font-size:12px}}
+@media(max-width:470px){header strong,header .muted{display:none}#cover figure{display:none}header{justify-content:center}}
+@page{size:A4 portrait;margin:22mm}
+@media print{body{background:white}#cover,#cover[hidden]{display:block!important;break-after:page;min-height:auto;padding-top:16mm}#cover figure,#cover button,#cover .muted,header,nav,aside,.hot{display:none!important}#viewer[hidden]{display:block!important}.frame,main,#art{display:block;height:auto;overflow:visible}main{padding:0}#paper{width:auto!important;height:auto!important;box-shadow:none}#page{width:auto;height:auto;max-width:100%;max-height:192mm;margin:14mm auto}}
+</style>
+<section id="cover">
+<div>
+<p class="tag">软件工程课程设计 · 第三组</p>
+<h1>东软云医院管理系统</h1>
+<h2>页面原型</h2>
+<p><label>日期</label>2026 年 12 月 30 日</p>
+<p><label>组长</label>何宇轩</p>
+<p><label>组员</label>吴江、何睿、贾钧翔、张艺楷、邸鑫业</p>
+<button class="accent" id="start">进入门诊大厅　→</button>
+<p class="muted">4.1.0　·　35 个页面　·　离线演示</p>
+</div>
+<figure><img src="页面图/hall.png" alt="门诊服务大厅预览"><figcaption>点击画面中标记的区域，或用方向键浏览。所有示例为教学数据，原型不会提交业务。</figcaption></figure>
+</section>
+<section id="viewer" hidden>
+<header><button id="back">封面</button><strong>东软云医疗</strong><span id="count" class="index"></span><span class="muted">离线原型　4.1.0</span><button id="hint" aria-pressed="true">隐藏标记</button><button id="size" aria-pressed="false">原尺寸</button><button id="prev">上一页</button><button id="next" class="accent">下一页</button><select id="jump" aria-label="选择页面"></select></header>
+<div class="frame">
+<aside id="side" aria-label="页面目录"></aside>
+<main>
+<div aria-live="polite"><h1 id="title"></h1><p id="desc"></p></div>
+<div id="art"><div id="paper" class="hints"><img id="page" alt="" src="页面图/hall.png"></div></div>
+<nav id="other" aria-label="相关页面"></nav>
+</main></div>
+</section>
+<script>
+const data=[{"k":"hall","title":"门诊服务大厅","note":"从大厅进入患者、医护和管理三个入口。候诊屏供教室投影使用。","ref":"FR34","g":"门诊入口","links":["login","staff","operations","public-screen"],"w":1440,"h":900,"boxes":[["public-screen",88.958,1.778,7.569,4.444],["login",70.139,40.656,24.444,9.076],["staff",70.139,51.066,24.444,9.076],["operations",70.139,61.476,24.444,9.076]]},{"k":"desktop","title":"电脑登录","note":"账号框接受就诊卡号、证件号和绑定手机号。查看登录后的首页，或先查号源。","ref":"FR39","g":"门诊入口","links":["login","signup","reset","home"],"w":1440,"h":912,"boxes":[["hall",88.917,1.754,7.361,4.386],["book",69.565,33.177,24.744,6.031],["home",69.565,60.85,24.744,5.044],["signup",69.565,67.868,3.889,4.825],["reset",90.42,67.868,3.889,4.825],["night",60.931,93.421,8.264,4.825]]},{"k":"login","title":"患者登录","note":"在手机上查看建卡、找回或登录入口。这里只切换画面，无需输入个人资料。","ref":"FR39","g":"门诊入口","links":["signup","reset","home","night"],"w":390,"h":844,"boxes":[["hall",71.899,1.422,24.103,5.213],["book",8.357,38.398,83.285,5.687],["home",8.357,66.286,83.285,5.45],["signup",8.357,72.684,14.359,5.213],["reset",77.284,72.684,14.359,5.213],["night",58.341,93.128,30.513,5.213]]},{"k":"signup","title":"自助建卡","note":"核对虚构证件信息，可按需绑定模拟号码。已建卡时应使用原卡。","ref":"FR37","g":"门诊入口","links":["login","home"],"w":390,"h":1030,"boxes":[["hall",71.899,1.165,24.103,4.272],["login",8.357,80.332,83.285,4.466],["login",8.357,85.575,14.359,4.272],["night",58.341,95.677,30.513,4.272]]},{"k":"reset","title":"忘记密码","note":"换设备后仍可按绑定号码申请模拟码。重置完成后，凭密码登录。","ref":"FR38","g":"门诊入口","links":["login","account"],"w":390,"h":844,"boxes":[["hall",71.899,1.422,24.103,5.213],["login",8.357,79.921,83.285,5.45],["login",8.357,86.319,14.359,5.213]]},{"k":"night","title":"夜间登录","note":"照片与表单分开调节明暗。切回日间时继续使用同一登录入口。","ref":"FR15","g":"门诊入口","links":["login","home"],"w":390,"h":844,"boxes":[["hall",71.899,1.422,24.103,5.213],["book",8.357,38.398,83.285,5.687],["home",8.357,66.286,83.285,5.45],["signup",8.357,72.684,14.359,5.213],["reset",77.284,72.684,14.359,5.213],["login",58.341,93.128,30.513,5.213]]},{"k":"home","title":"今日就诊","note":"先确认当前就诊人，再查看待办、预约或本次药房进度。","ref":"FR22","g":"患者服务","links":["book","guide","records","ai"],"w":390,"h":844,"boxes":[["large",66.154,1.422,12.821,5.213],["records",20.0,92.702,20.0,6.587],["guide",40.0,92.702,20.0,6.587],["inbox",60.0,92.702,20.0,6.587],["account",80.0,92.702,20.0,6.587],["book",3.846,82.507,92.308,6.539]]},{"k":"book","title":"预约挂号","note":"选择科室、日期和医生，再核对号源。当前画面为预约第一步。","ref":"FR03","g":"患者服务","links":["home","guide"],"w":390,"h":844,"boxes":[["home",87.179,0.829,11.282,5.213]]},{"k":"guide","title":"三维导览","note":"目标为三楼心血管内科。查看起点与换层步骤，切换平面图核对路线。","ref":"FR42","g":"患者服务","links":["map","model","home"],"w":390,"h":844,"boxes":[["home",0.0,92.702,20.0,6.587],["records",20.0,92.702,20.0,6.587],["inbox",60.0,92.702,20.0,6.587],["account",80.0,92.702,20.0,6.587],["map",74.103,17.417,18.205,5.213]]},{"k":"map","title":"平面路线","note":"在相同目的地查看二维路线。图形受限时也能读取文字步骤。","ref":"FR42","g":"患者服务","links":["guide","home"],"w":390,"h":844,"boxes":[["home",0.0,92.702,20.0,6.587],["records",20.0,92.702,20.0,6.587],["guide",40.0,92.702,20.0,6.587],["inbox",60.0,92.702,20.0,6.587],["account",80.0,92.702,20.0,6.587],["guide",61.33,17.417,12.772,5.213]]},{"k":"records","title":"就诊档案","note":"切换报告或健康时间轴。切换就诊人后应重新读取当前卡的记录。","ref":"FR23","g":"患者服务","links":["report","health-records-real-comparison","home"],"w":390,"h":844,"boxes":[["home",0.0,92.702,20.0,6.587],["guide",40.0,92.702,20.0,6.587],["inbox",60.0,92.702,20.0,6.587],["account",80.0,92.702,20.0,6.587],["ai",73.333,10.545,18.462,5.213],["report",50.513,17.417,20.128,5.213],["health-records-real-comparison",8.205,22.986,83.59,5.213]]},{"k":"report","title":"报告中心","note":"核对已发布项目和报告日期。未发布草稿不出现在患者列表。","ref":"FR11","g":"患者服务","links":["health-records-real-comparison","records"],"w":390,"h":844,"boxes":[["home",0.0,92.702,20.0,6.587],["records",20.0,92.702,20.0,6.587],["guide",40.0,92.702,20.0,6.587],["inbox",60.0,92.702,20.0,6.587],["account",80.0,92.702,20.0,6.587],["ai",73.333,10.545,18.462,5.213],["health-records-real-comparison",8.205,22.986,83.59,5.213]]},{"k":"health-records-real-comparison","title":"检验对照","note":"使用同卡、同项且单位一致的数值对照。对照结果只展示原始记录。","ref":"FR24","g":"患者服务","links":["records","report","health-records-320-large"],"w":390,"h":844,"boxes":[]},{"k":"ai","title":"云医助手","note":"办事问答按本地依据处理。一般健康问题使用模型前需要本次授权。","ref":"FR40","g":"患者服务","links":["home","kb"],"w":390,"h":844,"boxes":[["home",84.615,0.948,11.282,5.213]]},{"k":"inbox","title":"消息中心","note":"按叫号、缴费、医技和药房分类回看消息。已读状态与实际办理分开。","ref":"FR17","g":"患者服务","links":["home","report"],"w":390,"h":844,"boxes":[["home",0.0,92.702,20.0,6.587],["records",20.0,92.702,20.0,6.587],["guide",40.0,92.702,20.0,6.587],["account",80.0,92.702,20.0,6.587],["ai",73.333,10.545,18.462,5.213]]},{"k":"account","title":"我的账户","note":"查看家人代办和手机号设置。绑定的号码可用于密码找回。","ref":"FR38","g":"患者服务","links":["login","reset","home"],"w":390,"h":844,"boxes":[["home",0.0,92.702,20.0,6.587],["records",20.0,92.702,20.0,6.587],["guide",40.0,92.702,20.0,6.587],["inbox",60.0,92.702,20.0,6.587],["ai",73.333,10.545,18.462,5.213],["login",73.59,18.672,18.205,3.081],["night",8.205,24.904,83.59,5.213]]},{"k":"large","title":"大字首页","note":"在 320 像素宽的视口核对就诊提示和底栏。","ref":"FR15","g":"患者服务","links":["home","health-records-320-large"],"w":320,"h":667,"boxes":[]},{"k":"health-records-320-large","title":"大字档案","note":"标签允许换行，避免档案入口挤出屏幕。","ref":"FR24","g":"患者服务","links":["health-records-390-night","records"],"w":320,"h":667,"boxes":[]},{"k":"health-records-390-night","title":"夜间档案","note":"在暗色背景下检查项目、日期和对照内容。","ref":"FR24","g":"患者服务","links":["records","home"],"w":390,"h":844,"boxes":[]},{"k":"staff","title":"医护工作台登录","note":"不同岗位使用各自工号。页面原型不请求真实账号。","ref":"FR29","g":"医护与药房","links":["billing","stafflogin","nursing-1366"],"w":1440,"h":900,"boxes":[["hall",89.167,1.778,7.361,4.444],["billing",70.139,60.227,24.444,5.111]]},{"k":"stafflogin","title":"手机医护登录","note":"小屏下优先保留工号、密码及返回入口。","ref":"FR29","g":"医护与药房","links":["staff","billing"],"w":390,"h":844,"boxes":[["hall",71.899,1.422,24.103,5.213],["billing",8.357,58.133,83.285,5.45]]},{"k":"billing","title":"挂号收费","note":"先查患者和原始业务，再办理缴费、退费或窗口核对。","ref":"FR26","g":"医护与药房","links":["nursing-1366","home"],"w":1440,"h":912,"boxes":[["model",0.694,44.518,11.319,4.386],["public-screen",0.694,86.404,13.542,4.386]]},{"k":"nursing-1366","title":"护士分诊","note":"核对队列、分诊观察和交接对象。","ref":"FR18","g":"医护与药房","links":["doctor-4-note","public-screen"],"w":1366,"h":768,"boxes":[]},{"k":"doctor-4-note","title":"医生诊室","note":"查看当前接诊卡、病历和医嘱上下文。","ref":"FR19","g":"医护与药房","links":["tests","pharmacy"],"w":1366,"h":768,"boxes":[]},{"k":"tests","title":"医技执行","note":"按医嘱和岗位核对执行阶段，区分草稿与发布后的报告。","ref":"FR21","g":"医护与药房","links":["report","doctor-4-note"],"w":1440,"h":912,"boxes":[["model",0.694,25.877,11.319,4.386],["public-screen",0.694,86.404,13.542,4.386]]},{"k":"pharmacy","title":"药房管理","note":"按处方阶段办理调配、复核和发药，购买药品按采购单直接验收。","ref":"FR27","g":"医护与药房","links":["review4-rx320","billing"],"w":1440,"h":912,"boxes":[["model",0.694,25.877,11.319,4.386],["public-screen",0.694,86.404,13.542,4.386]]},{"k":"review4-rx320","title":"患者处方明细","note":"从患者视角核对原方与新方进度。","ref":"FR13","g":"医护与药房","links":["home","pharmacy"],"w":320,"h":667,"boxes":[]},{"k":"public-screen","title":"候诊大屏","note":"公共画面仅展示叫号所需内容。","ref":"FR34","g":"医护与药房","links":["nursing-1366","hall"],"w":1440,"h":912,"boxes":[]},{"k":"operations","title":"运营中心","note":"浏览当日情况与各业务入口。进入运营大屏可查看趋势、排名和候诊分布。","ref":"FR33","g":"管理中心","links":["insights","schedule","governance"],"w":1440,"h":912,"boxes":[["insights",0.694,21.053,11.319,4.386],["schedule",0.694,25.658,11.319,4.386],["model",0.694,67.325,11.319,4.386],["public-screen",0.694,86.404,13.542,4.386]]},{"k":"insights","title":"运营大屏","note":"对照六项指标，再查看每日趋势、科室排名和候诊时长分段。","ref":"FR44","g":"管理中心","links":["operations","schedule"],"w":1440,"h":912,"boxes":[["operations",0.694,16.447,11.319,4.386],["schedule",0.694,25.658,11.319,4.386],["model",0.694,67.325,11.319,4.386],["public-screen",0.694,86.404,13.542,4.386]]},{"k":"schedule","title":"出诊排班","note":"核对科室、医生、出诊时段与号源条件。","ref":"FR03","g":"管理中心","links":["operations","book"],"w":1440,"h":912,"boxes":[["operations",0.694,16.447,11.319,4.386],["insights",0.694,21.053,11.319,4.386],["model",0.694,67.325,11.319,4.386],["public-screen",0.694,86.404,13.542,4.386]]},{"k":"governance","title":"权限与系统运行","note":"核对岗位授权范围以及后台运行信息。","ref":"FR29","g":"管理中心","links":["assistant-config","operations"],"w":1440,"h":912,"boxes":[["operations",0.694,16.447,11.319,4.386],["insights",0.694,21.053,11.319,4.386],["schedule",0.694,25.658,11.319,4.386],["assistant-config",0.694,90.351,11.319,4.386],["public-screen",0.694,86.404,13.542,4.386]]},{"k":"assistant-config","title":"助手配置","note":"本地检索预览与外部模型设置分开维护，提交资料不包含服务密钥。","ref":"FR40","g":"管理中心","links":["kb","governance"],"w":1440,"h":912,"boxes":[["operations",0.694,16.447,11.319,4.386],["insights",0.694,21.053,11.319,4.386],["schedule",0.694,25.658,11.319,4.386],["governance",0.694,71.93,11.319,4.386],["public-screen",0.694,86.404,13.542,4.386],["kb",22.083,17.763,5.556,4.825]]},{"k":"kb","title":"知识文档","note":"可批量导入文本，核对草稿与发布状态后在本地检索预览中复查。","ref":"FR41","g":"管理中心","links":["ai","assistant-config"],"w":1440,"h":912,"boxes":[["operations",0.694,16.447,11.319,4.386],["insights",0.694,21.053,11.319,4.386],["schedule",0.694,25.658,11.319,4.386],["governance",0.694,71.93,11.319,4.386],["assistant-config",0.694,90.351,11.319,4.386],["public-screen",0.694,86.404,13.542,4.386],["assistant-config",16.25,17.763,5.556,4.825]]},{"k":"model","title":"管理端楼层图","note":"在较宽的页面检查楼层与目的地，对照手机端的同一路线。","ref":"FR42","g":"管理中心","links":["guide","map","hall"],"w":1440,"h":912,"boxes":[["operations",0.694,16.447,11.319,4.386],["insights",0.694,21.053,11.319,4.386],["schedule",0.694,25.658,11.319,4.386],["public-screen",0.694,86.404,13.542,4.386]]}], el=id=>document.getElementById(id), nav=el('side'), jump=el('jump'),paper=el('paper'),art=el('art')
+let ix=0,actual=false,section=''
+const pageNo=i=>String(i+1).padStart(2,'0')
+data.forEach((r,i)=>{
+ if(r.g!==section){section=r.g;const p=document.createElement('p');p.textContent=section;nav.append(p)}
+ const a=document.createElement('a');a.href='#'+r.k;const n=document.createElement('span');n.textContent=pageNo(i);a.append(n,r.title);nav.append(a)
+ jump.add(new Option(pageNo(i)+'　'+r.g+' / '+r.title,r.k))
+})
+const items=[...nav.querySelectorAll('a')]
+const linkTo=k=>{location.hash=k}
+function fit(){
+ if(el('viewer').hidden)return
+ const {w,h}=data[ix],small=innerWidth<=900
+ const scale=actual?1:Math.min(1,(art.clientWidth-3)/w,small?1:(art.clientHeight-5)/h)
+ paper.style.width=w*scale+'px';paper.style.height=h*scale+'px'
+ art.style.placeItems=actual?'start':'center'
+ art.scrollTop=art.scrollLeft=0
+}
+function show(){
+ const key=location.hash.slice(1)
+ ix=data.findIndex(r=>r.k===key)
+ const cover=ix<0;el('cover').hidden=!cover;el('viewer').hidden=cover
+ if(cover){ix=0;return}
+ const r=data[ix]
+ el('count').textContent=pageNo(ix)+' / '+data.length
+ el('title').textContent=r.title+'　·　'+r.ref
+ el('desc').textContent=r.note
+ el('page').alt=r.title+'，教学页面';el('page').src='页面图/'+r.k+'.png'
+ el('prev').disabled=ix===0;el('next').disabled=ix===data.length-1
+ jump.value=r.k;items.forEach((a,i)=>{if(i===ix)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')})
+ paper.querySelectorAll('a').forEach(a=>a.remove())
+ for(const [k,x,y,w,h] of r.boxes){
+  const a=document.createElement('a');a.className='hot';a.href='#'+k
+  a.setAttribute('aria-label','查看'+data.find(z=>z.k===k).title);a.title=a.getAttribute('aria-label')
+  Object.assign(a.style,{left:x+'%',top:y+'%',width:w+'%',height:h+'%'})
+  paper.append(a)
+ }
+ const others=el('other');others.replaceChildren()
+ for(const k of r.links){const a=document.createElement('a');a.href='#'+k;a.textContent=data.find(z=>z.k===k).title+'　→';others.append(a)}
+ document.querySelector('main').scrollTop=0
+ fit();requestAnimationFrame(()=>{items[ix].scrollIntoView({block:'nearest'});window.scrollTo(0,0);fit()})
+}
+el('start').onclick=()=>linkTo('hall')
+el('back').onclick=()=>linkTo('')
+jump.onchange=()=>linkTo(jump.value)
+el('prev').onclick=()=>ix>0&&linkTo(data[ix-1].k)
+el('next').onclick=()=>ix<data.length-1&&linkTo(data[ix+1].k)
+el('hint').onclick=e=>{const state=paper.classList.toggle('hints');e.target.setAttribute('aria-pressed',state);e.target.textContent=state?'隐藏标记':'显示标记'}
+el('size').onclick=e=>{actual=!actual;e.target.setAttribute('aria-pressed',actual);e.target.textContent=actual?'适应屏幕':'原尺寸';fit()}
+addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return
+ if(e.key==='Escape')linkTo('')
+ else if(e.key==='ArrowLeft'&&!el('viewer').hidden)el('prev').click()
+ else if(e.key==='ArrowRight')el('viewer').hidden?el('start').click():el('next').click()
+})
+addEventListener('hashchange',show);addEventListener('resize',fit);show()
+</script>
+</html>
