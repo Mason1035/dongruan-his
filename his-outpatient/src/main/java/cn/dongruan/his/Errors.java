@@ -35,8 +35,10 @@ public class Errors extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Fault.class)
     ResponseEntity<RestBean<Void>> fault(Fault f) {
-        return ResponseEntity.status(f.status)
-                .body(new RestBean<>(null, 0, f.getMessage(), f.status));
+        var response = ResponseEntity.status(f.status);
+        if (f instanceof Access.RetryLater retry)
+            response.header(HttpHeaders.RETRY_AFTER, Long.toString(retry.seconds));
+        return response.body(new RestBean<>(null, 0, f.getMessage(), f.status));
     }
 
     @ExceptionHandler(DuplicateKeyException.class)

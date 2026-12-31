@@ -133,13 +133,30 @@ public class Access {
         sessions.revokeDelegation(owner,member);
     }
 
+    static final class RetryLater extends Fault {
+        final long seconds;
+
+        RetryLater(Instant now, Instant until) {
+            this(Duration.between(now, until));
+        }
+
+        private RetryLater(Duration wait) {
+            this(Math.max(1, wait.getSeconds() + (wait.getNano() == 0 ? 0 : 1)));
+        }
+
+        private RetryLater(long seconds) {
+            super(429, "请求较多，请在 " + seconds + " 秒后重试");
+            this.seconds = seconds;
+        }
+    }
+
     public void limit(String key, int max) {
         Deque<Instant> q = attempts.computeIfAbsent(key, k -> new ArrayDeque<>());
         synchronized (q) {
             Instant now = Instant.now();
-            while (!q.isEmpty() && q.peek().isBefore(now.minusSeconds(60))) q.removeFirst();
+            while (!q.isEmpty() && !q.peek().isAfter(now.minusSeconds(60))) q.removeFirst();
             if (q.size() >= max)
-                throw new Fault(429, "请求较多，请一分钟后再试");
+                throw new RetryLater(now, q.peek().plusSeconds(60));
             q.addLast(now);
         }
     }
@@ -162,6 +179,18 @@ public class Access {
         return req.isSecure() || (LOCAL.contains(req.getRemoteAddr())
                 && "https".equals(req.getHeader("X-Forwarded-Proto"))
                 && Collections.list(req.getHeaders("X-Forwarded-Proto")).size() == 1);
+    }
+
+    // Only our loopback TLS proxy overwrites both headers with the same single client address.
+    static String enrollmentClient(HttpServletRequest req) {
+        String peer = req.getRemoteAddr();
+        if (!LOCAL.contains(peer) || req.isSecure() || !https(req)) return peer;
+        String address = req.getHeader("X-Real-IP");
+        if (address == null || !address.matches("[0-9a-fA-F:.]{2,45}")
+                || !address.equals(req.getHeader("X-Forwarded-For"))
+                || Collections.list(req.getHeaders("X-Real-IP")).size() != 1
+                || Collections.list(req.getHeaders("X-Forwarded-For")).size() != 1) return peer;
+        return address;
     }
 
     static boolean directLocal(HttpServletRequest req) {

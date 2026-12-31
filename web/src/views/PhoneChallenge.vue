@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { api } from '../api'
+import { api, ApiFailure } from '../api'
 import { readIdentity } from '../identity'
 import MobileNumber from './MobileNumber.vue'
 
@@ -46,10 +46,19 @@ function tick() {
   const now = Date.now()
   remaining.value = Math.max(0, Math.ceil((expiresAt - now) / 1000))
   cooldown.value = Math.max(0, Math.ceil((retryAt - now) / 1000))
-  if (!remaining.value) {
-    clearProof()
+  // A throttled request may have a retry deadline without a code (e.g. a lost response).
+  if (expiresAt && !remaining.value) {
+    code.value = ''
+    expiresAt = 0
     issueError.value = '模拟验证码已过期，请重新获取。'
   }
+  if (!remaining.value && !cooldown.value) window.clearInterval(timer)
+}
+function startCooldown(seconds: number) {
+  retryAt = Date.now() + seconds * 1000
+  window.clearInterval(timer)
+  timer = window.setInterval(tick, 1000)
+  tick()
 }
 async function getSampleCode(event: MouseEvent) {
   if (!selfService.value || !props.enrollment || props.disabled || generating.value || cooldown.value) return
@@ -75,11 +84,14 @@ async function getSampleCode(event: MouseEvent) {
     clearProof()
     code.value = result.code
     expiresAt = started + result.remainingSeconds * 1000
-    retryAt = started + 30000
-    timer = window.setInterval(tick, 1000)
-    tick()
+    startCooldown(30)
   } catch (e) {
-    if (current === revision) issueError.value = (e as Error).message
+    if (current !== revision) return
+    if (e instanceof ApiFailure && e.status === 429) {
+      startCooldown(e.retryAfterSeconds ?? 60)
+    } else {
+      issueError.value = (e as Error).message
+    }
   } finally {
     generating.value = false
   }
@@ -110,7 +122,7 @@ defineExpose({ credentials, generating })
       <label :for="purpose + '-otp'">{{ labels[purpose] }}</label>
       <button v-if="selfService" type="button" class="get-proof"
         :disabled="disabled || generating || cooldown > 0" @mousedown.prevent @click="getSampleCode">
-        {{ generating ? '正在获取…' : cooldown ? cooldown + ' 秒后重发' : remaining ? '重新获取' : '获取模拟验证码' }}
+        {{ generating ? '正在获取…' : cooldown ? cooldown + (remaining ? ' 秒后重发' : ' 秒后重试') : remaining ? '重新获取' : '获取模拟验证码' }}
       </button>
     </div>
     <input
@@ -125,6 +137,7 @@ defineExpose({ credentials, generating })
       <span><span role="status">模拟验证码已填入</span> · {{ Math.floor(remaining / 60) }}:{{ String(remaining % 60).padStart(2, '0') }} 后失效</span>
       <button type="button" :disabled="disabled || generating" @click="useWindowCode">改用窗口码</button>
     </div>
+    <p v-else-if="cooldown" :id="purpose + '-tip'" role="status">请求较多，已保留填写的资料。倒计时结束后可再次获取，也可以直接填写窗口码。</p>
     <p v-else :id="purpose + '-tip'">{{ selfService ? '模拟验证码会自动填入，5 分钟内有效。系统不发送短信。' : '核验码 5 分钟内有效，只能用一次。系统不发送短信。' }}</p>
   </div>
 </template>

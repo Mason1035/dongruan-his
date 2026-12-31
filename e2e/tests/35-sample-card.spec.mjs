@@ -5,7 +5,8 @@ const button = (page, name) => page.getByRole('button', { name, exact: true })
 const endpoint = '/api/account/sample-card-code'
 const open = async (page, width) => {
   await page.setViewportSize({width, height: width === 320 ? 667 : 844})
-  await page.goto('/patient')
+  const entry = await page.goto('/patient')
+  expect(entry.headers()['cache-control']).toContain('no-store')
   await button(page, '自助建卡').click()
   await expect(page.getByText(/自动生成虚构资料|模拟访客/)).toHaveCount(0)
   return {
@@ -139,4 +140,47 @@ test('发码中编辑资料不会误填旧请求的验证码，网络异常可�
   await expect(form.code).toHaveValue('01234567')
   await fits(page)
   await shot(page,'night')
+})
+
+test('取码失败后按服务器剩余秒数倒计时，保留资料且不会自动重复请求', async ({ page }) => {
+  await page.clock.install()
+  const form = await open(page, 393)
+  const id = testIdentity(23, '女')
+  await form.name.fill('模拟青禾')
+  await form.id.fill(id)
+  await form.phone.fill('13100004218')
+  await page.locator('#entry-password').fill('Teaching-test-218')
+  await page.locator('label.consent input').check()
+  let calls = 0
+  await page.route('**' + endpoint, route => {
+    calls++
+    if (calls === 1) return route.abort()
+    if (calls === 2) return route.fulfill({
+      status: 429, headers: { 'Retry-After': '12' }, json: { status: 429, msg: '请求较多' },
+    })
+    return route.continue()
+  })
+  await form.get.click()
+  await expect(page.locator('.issue-error')).toBeVisible()
+  await form.get.click()
+  await expect(page.locator('.get-proof')).toBeDisabled()
+  await expect(page.locator('.get-proof')).toHaveText(/秒后重试/)
+  await expect(page.locator('#register-tip')).toContainText('已保留')
+  await expect(form.code).toBeEditable()
+  await expect(form.code).toHaveValue('')
+  await expect(page.locator('.issue-error')).toHaveCount(0)
+  await fits(page)
+  await shot(page, 'retry')
+  await page.clock.fastForward(13000)
+  await expect(form.get).toBeEnabled()
+  await expect(page.locator('#register-tip')).not.toContainText('请求较多')
+  expect(calls).toBe(2)
+  await form.get.click()
+  await expect(form.code).toHaveValue(/^\d{8}$/)
+  await expect(form.name).toHaveValue('模拟青禾')
+  await expect(form.id).toHaveValue(id)
+  await expect(form.phone).toHaveValue('131****4218')
+  await expect(page.locator('#entry-password')).toHaveValue('Teaching-test-218')
+  await expect(page.locator('label.consent input')).toBeChecked()
+  expect(calls).toBe(3)
 })

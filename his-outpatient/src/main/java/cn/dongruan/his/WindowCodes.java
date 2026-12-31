@@ -52,13 +52,19 @@ final class WindowCodes {
     WindowCodes() { this(Clock.systemUTC()); }
     WindowCodes(Clock clock) { this.clock = clock; }
 
-    synchronized Issued issue(Target target) {
+    Issued issue(Target target) {
+        return issue(target, () -> {});
+    }
+
+    synchronized Issued issue(Target target, Runnable reserve) {
         Instant now = clock.instant();
         Pending prior = pending.get(target.subject());
         // A correction to the typed name or phone replaces the prior mock proof immediately.
         if (prior != null && now.isBefore(prior.issued().plusSeconds(RESEND))
                 && (!target.subject().startsWith("sample-card:") || prior.details().equals(target.details())))
-            throw new Fault(429, "请在上次签发 30 秒后再试");
+            throw new Access.RetryLater(now, prior.issued().plusSeconds(RESEND));
+        // Count only issuances. A duplicate tap during the cooldown must not extend the wait.
+        reserve.run();
         String code;
         do {
             code = String.format(Locale.ROOT, "%08d", random.nextInt(100_000_000));

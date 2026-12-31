@@ -127,6 +127,62 @@ class HostedVerificationTest {
     }
 
     @Test
+    void stalePagesAndBadInputDoNotUseTheIssuanceQuota() throws Exception {
+        String client = "192.0.2.59", issue = "/account/sample-card-code";
+        for (int i = 0; i < 12; i++) {
+            var stale = submitFrom(client, issue, null, Map.of(), 400);
+            assertThat(stale.path("msg").asText()).contains("刷新页面", "建卡核验码");
+            assertThat(stale.at("/list/code").isMissingNode()).isTrue();
+            submitFrom(client, issue, null, Map.of("name", "模拟同学", "idNumber", "123"), 400);
+        }
+        var valid = Map.of("name", "模拟同学", "idNumber", ClinicSupport.testIdentity(26, "男"),
+                "age", 26, "gender", "男", "mobile", "13100007209");
+        submitFrom(client, issue, null, valid, 200);
+        for (int i = 0; i < 12; i++) submitFrom(client, issue, null, valid, 429);
+        var corrected = new HashMap<String, Object>(valid);
+        corrected.put("name", "模拟同学甲");
+        submitFrom(client, issue, null, corrected, 200);
+    }
+
+    @Test
+    void visitorsBehindLocalProxyHaveSeparateQuotasAndReceiveRetryAfter() throws Exception {
+        String client = "192.0.2.60", other = "192.0.2.61";
+        String id = ClinicSupport.testIdentity(22, "女");
+        for (int i = 0; i < 10; i++)
+            proxiedIssue(client, id, "模拟同学" + i).andExpect(status().isOk());
+        var cooldown = proxiedIssue(client, id, "模拟同学9").andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.list.code").doesNotExist()).andReturn().getResponse();
+        assertThat(Integer.parseInt(cooldown.getHeader("Retry-After"))).isBetween(1, 30);
+        var limit = proxiedIssue(client, id, "另一个名字").andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.list.code").doesNotExist()).andReturn().getResponse();
+        assertThat(Integer.parseInt(limit.getHeader("Retry-After"))).isBetween(1, 60);
+        proxiedIssue(other, id, "另一个名字").andExpect(status().isOk())
+                .andExpect(header().doesNotExist("Retry-After"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions proxiedIssue(String client, String id, String name)
+            throws Exception {
+        return mvc.perform(post("/api/account/sample-card-code").header("X-Portal", "patient")
+                .header("X-Forwarded-Proto", "https").header("X-Real-IP", client).header("X-Forwarded-For", client)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("name", name,
+                        "idNumber", id, "age", 22, "gender", "女", "mobile", "13100007210"))));
+    }
+
+    @Test
+    void forwardedAddressMustComeFromTheLoopbackProxyAndBeUnambiguous() {
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.addHeader("X-Forwarded-Proto", "https");
+        request.addHeader("X-Real-IP", "2001:db8::1");
+        request.addHeader("X-Forwarded-For", "2001:db8::1");
+        request.setRemoteAddr("192.0.2.70");
+        assertThat(Access.enrollmentClient(request)).isEqualTo("192.0.2.70");
+        request.setRemoteAddr("127.0.0.1");
+        assertThat(Access.enrollmentClient(request)).isEqualTo("2001:db8::1");
+        request.addHeader("X-Forwarded-For", "192.0.2.70");
+        assertThat(Access.enrollmentClient(request)).isEqualTo("127.0.0.1");
+    }
+
+    @Test
     void typedProofMatchesAllThreeFieldsAndOnlyCreatesOneCard() throws Exception {
         String client = "192.0.2.55", issue = "/account/sample-card-code";
         String name = "模拟雨桐", id = ClinicSupport.testIdentity(30, "女"), number = "13100007201";
@@ -228,8 +284,10 @@ class HostedVerificationTest {
     @Test
     void transportPolicyCoversDirectTlsTrustedProxyAndErrorsWithoutTrustingPublicHeaders() throws Exception {
         mvc.perform(get("/api/hello")).andExpect(status().isOk()).andExpect(header().doesNotExist(HSTS));
-        mvc.perform(get("/patient").secure(true)).andExpect(status().isOk())
-                .andExpect(header().string(HSTS, "max-age=31536000"));
+        for (String entrance : List.of("/patient", "/patient/", "/admin", "/workbench"))
+            mvc.perform(get(entrance).secure(true)).andExpect(status().isOk())
+                    .andExpect(header().string(HSTS, "max-age=31536000"))
+                    .andExpect(header().string("Cache-Control", "no-store"));
         mvc.perform(get("/api/board").header("X-Forwarded-Proto", "https"))
                 .andExpect(status().isUnauthorized()).andExpect(header().string(HSTS, "max-age=31536000"));
         mvc.perform(post("/api/login").header("X-Forwarded-Proto", "https").header("X-Portal", "admin")

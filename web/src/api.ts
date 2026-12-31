@@ -4,9 +4,12 @@ export const portal = ['workbench', 'admin', 'patient'].includes(entrance) ? ent
 const selectorKey = 'dr-tab-' + portal
 export class ApiFailure extends Error {
   readonly status?: number
-  constructor(message: string, status?: number) {
+  readonly retryAfterSeconds?: number
+  constructor(message: string, status?: number, retryAfter?: string) {
     super(message)
     this.status = status
+    const seconds = Number(retryAfter)
+    if (status === 429 && Number.isSafeInteger(seconds) && seconds > 0) this.retryAfterSeconds = seconds
   }
 }
 const http = axios.create({ baseURL: '/api', timeout: 18000 })
@@ -55,6 +58,7 @@ export async function apiFor<T>(session: string, url: string, data?: unknown, me
       throw new ApiFailure(
         e.response?.data?.msg || (e.response?.status === 400 ? '请检查输入格式' : '服务连接失败，请稍后重试'),
         e.response?.status,
+        e.response?.headers?.['retry-after'],
       )
     }
     throw e

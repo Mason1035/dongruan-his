@@ -134,18 +134,22 @@ public class AccountController {
     @PostMapping("/sample-card-code")
     public RestBean<WindowCodes.Issued> sampleCardCode(@RequestBody SampleRequest form) {
         requireSamplePortal();
-        access.limit("sample-card:" + request.getRemoteAddr(), 10);
+        // The previous patient page posted {} regardless of what the user typed.
+        if (form.name() == null && form.idNumber() == null && form.mobile() == null
+                && form.age() == null && form.gender() == null)
+            throw new Fault(400, "建卡页面已更新。请刷新页面，重新填写资料后，在「建卡核验码」旁点击「获取模拟验证码」。");
         String name = PatientIdentity.cardName(form.name());
         String digest = identity.fingerprint(form.idNumber(), form.age(), form.gender());
         String phoneKey = identity.mobileKey(form.mobile());
         // Never return the submitted fields, a card, or the registration status of either number.
-        return new RestBean<>(codes.issue(Target.sample(digest, name, phoneKey)));
+        return new RestBean<>(codes.issue(Target.sample(digest, name, phoneKey),
+                () -> access.limit("sample-card:" + Access.enrollmentClient(request), 10)));
     }
 
     @PostMapping("/register")
     @Transactional
     public RestBean<Object> register(@RequestBody SignUp form) {
-        access.limit("register:" + request.getRemoteAddr(), 10);
+        access.limit("register:" + Access.enrollmentClient(request), 10);
         check(form.confirmed(), "请确认使用模拟身份");
         if (form.simulated()) requireSamplePortal();
         Patient p = new Patient();

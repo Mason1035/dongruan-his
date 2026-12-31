@@ -22,9 +22,10 @@ class WindowCodesTest {
     @Test
     void resendAndTimeoutAreEnforcedAtTheBoundaryAndTheOldCodeNeverComesBack() {
         var first = codes.issue(new Target("reset", "one"));
-        clock.now = clock.now.plusSeconds(29);
-        assertThatThrownBy(() -> codes.issue(new Target("reset", "one"))).isInstanceOf(Fault.class);
-        clock.now = clock.now.plusSeconds(1);
+        clock.now = clock.now.plusMillis(29999);
+        assertThatThrownBy(() -> codes.issue(new Target("reset", "one")))
+                .isInstanceOfSatisfying(Access.RetryLater.class, retry -> assertThat(retry.seconds).isEqualTo(1));
+        clock.now = clock.now.plusMillis(1);
         var second = codes.issue(new Target("reset", "one"));
         assertThatThrownBy(() -> codes.consume(new Target("reset", "one"), first.code()))
                 .isInstanceOf(Fault.class);
