@@ -55,9 +55,9 @@ class ApiDocumentation {
                 if (path.equals("/api/account/window-code"))
                     op.setDescription("当面核验后签发一次性核验码。挂号员只能办理建卡，管理员还可办理绑号与密码重置。");
                 if (path.equals("/api/account/sample-card-code"))
-                    op.setDescription("教学患者端以空对象申请系统生成的虚构资料和一次性模拟建卡码，不接受指定身份或手机号。");
+                    op.setDescription("教学患者端提交自填姓名、证件号、年龄、性别及手机号，仅返回一次性模拟建卡码与有效秒数。请只用模拟资料。");
                 if (path.equals("/api/account/register"))
-                    op.setDescription("手填资料须与窗口核验一致。simulated=true 仅可提交系统生成的资料和配套模拟码，不允许绑定手机号。");
+                    op.setDescription("使用窗口核验码建卡，或在教学环境传入 simulated=true 和匹配自填资料的模拟建卡码。模拟码不能用于登录、换绑或重置密码。");
                 if (path.equals("/api/account/phone/reset-password"))
                     op.setDescription("凭已绑定的模拟手机号和窗口签发的重置核验码设置新密码。不会自动登录。");
                 boolean patientOnly = path.startsWith("/api/account/phone") || path.equals("/api/account/sample-card-code");

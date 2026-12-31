@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ThemeToggle from './ThemeToggle.vue'
-import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, onMounted } from 'vue'
 import { useHis } from '../store'
 import { maskLoginNumber, readIdentity } from '../identity'
 import IdentityNumber from './IdentityNumber.vue'
@@ -113,61 +113,13 @@ function finishAccount() {
   editingAccount.value = false
 }
 type CardResult = { card: number; masked?: string }
-const card = ref<CardResult & { simulated: boolean }>()
+const card = ref<CardResult>()
 const title = computed(() =>
   mode.value === 'login' ? current?.title : mode.value === 'register' ? '自助建卡' : '找回密码',
 )
 const canReset = computed(() => patient && h.hello?.phoneRecovery)
-type SampleCard = {
-  profile: { name: string; idNumber: string; gender: string; age: number }
-  code: string
-  remainingSeconds: number
-}
-const sample = ref<SampleCard>()
-const generating = ref(false)
-const sampleError = ref('')
-const samplePanel = ref<HTMLElement>()
-const secondsLeft = ref(0)
-let expiresAt = 0
-let timer: number | undefined
-function clearSample() {
-  window.clearInterval(timer)
-  sample.value = undefined
-  sampleError.value = ''
-  secondsLeft.value = 0
-}
-function countdown() {
-  secondsLeft.value = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))
-  if (!secondsLeft.value) window.clearInterval(timer)
-}
-onUnmounted(clearSample)
-async function getSampleCode() {
-  if (pending.value || generating.value) return
-  generating.value = true
-  error.value = sampleError.value = ''
-  try {
-    // This action never submits the patient's manually entered data.
-    const started = Date.now()
-    const issued = await api<SampleCard>('/account/sample-card-code', {})
-    if (mode.value !== 'register' || card.value) return
-    if (!/^[0-9]{8}$/.test(issued.code) || !issued.profile?.idNumber || !(issued.remainingSeconds > 0))
-      throw new Error('未能获取模拟验证码，请重试')
-    clearSample()
-    sample.value = issued
-    expiresAt = started + issued.remainingSeconds * 1000
-    timer = window.setInterval(countdown, 1000)
-    countdown()
-    form.value = { name: '', idNumber: '', confirmed: false }
-    password.value = ''
-    visiblePassword.value = false
-    await nextTick()
-    samplePanel.value?.focus()
-  } catch (e) {
-    sampleError.value = (e as Error).message
-  } finally {
-    generating.value = false
-  }
-}
+const canSimulate = computed(() => mode.value === 'register' && patient && h.hello?.sampleEnrollment && canReset.value)
+const generating = computed(() => !!phone.value?.generating)
 onMounted(async () => {
   const slot = restored.value
   if (!slot || !restoring.value) return
@@ -188,7 +140,6 @@ onMounted(async () => {
   }
 })
 function change(m: typeof mode.value) {
-  clearSample()
   notice.value = ''
   visiblePassword.value = false
   form.value = { name: '', idNumber: '', confirmed: false }
@@ -223,21 +174,14 @@ async function submit() {
       await h.login(patient ? input.toUpperCase() : input, password.value)
       openSelection()
     } else if (mode.value === 'register') {
-      let details
-      if (sample.value) {
-        countdown()
-        if (!secondsLeft.value) throw new Error('模拟验证码已过期，请重新获取')
-        details = { ...sample.value.profile, simulated: true, code: sample.value.code }
-      } else {
-        const id = readIdentity(form.value.idNumber, h.today)
-        if ('error' in id) throw new Error(id.error)
-        if (!phone.value) throw new Error('请填写窗口签发的建卡核验码')
-        details = { name: form.value.name, ...id, ...phone.value.credentials() }
-      }
-      const created = await api<CardResult>('/account/register',
-        { ...details, confirmed: form.value.confirmed, password: password.value })
-      card.value = { ...created, simulated: !!sample.value }
-      clearSample()
+      const id = readIdentity(form.value.idNumber, h.today)
+      if ('error' in id) throw new Error(id.error)
+      if (!phone.value) throw new Error('请填写建卡核验码')
+      const created = await api<CardResult>('/account/register', {
+        name: form.value.name, ...id, ...phone.value.credentials(),
+        confirmed: form.value.confirmed, password: password.value,
+      })
+      card.value = created
       form.value = { name: '', idNumber: '', confirmed: false }
       account.value = String(created.card)
     } else if (canReset.value && phone.value) {
@@ -294,10 +238,12 @@ async function submit() {
           <h1>{{ title }}</h1>
           <PatientTextSize v-if="patient" />
         </div>
-        <p v-if="mode !== 'register' || !h.hello?.sampleEnrollment">
+        <p>
           {{
             mode === 'register'
-              ? '请先到挂号窗口核验，再填写与窗口一致的虚构资料。'
+              ? canSimulate
+                ? '仅供教学。填写模拟姓名、身份证号和手机号后，可直接获取模拟验证码。'
+                : '请先到挂号窗口核验，再填写与窗口一致的虚构资料。'
               : mode === 'recover'
                 ? canReset
                   ? '请先到服务窗口核验本人身份。凭已绑定的模拟手机号和重置核验码，可在任意设备设置新密码。'
@@ -324,36 +270,7 @@ async function submit() {
           }}<br />登录后继续确认预约，当前未占号。
           <button type="button" class="link" @click="discardChoice">取消选择</button>
         </div>
-        <section v-if="mode === 'register' && h.hello?.sampleEnrollment" class="sample-box"
-          ref="samplePanel" tabindex="-1" aria-label="模拟建卡">
-          <template v-if="!sample">
-            <button type="button" class="sample-action" :disabled="pending || generating" @click="getSampleCode">
-              <I name="Sparkles" :size="19" />
-              {{ generating ? '正在生成…' : '获取模拟验证码' }}
-              <I name="ChevronRight" class="last" :size="18" />
-            </button>
-            <div>自动生成虚构资料，不使用下方填写的信息，不绑定手机号。</div>
-          </template>
-          <template v-else>
-            <div class="sample-title">
-              <strong>{{ sample.profile.name }} · {{ sample.profile.gender }} · {{ sample.profile.age }} 岁</strong>
-              <button type="button" :disabled="pending || generating" @click="change('register')">改用窗口核验</button>
-            </div>
-            <div>虚构证件　{{ maskLoginNumber(sample.profile.idNumber) }}</div>
-            <div class="sample-proof" v-if="secondsLeft">
-              <span>模拟验证码</span>
-              <strong role="status" aria-label="模拟验证码">{{ sample.code }}</strong>
-              <span>已自动填入 · {{ Math.floor(secondsLeft / 60) }}:{{ String(secondsLeft % 60).padStart(2, '0') }} 后失效</span>
-            </div>
-            <template v-else>
-              <div role="status">模拟验证码已过期，请重新生成资料和验证码。</div>
-              <button type="button" class="sample-action" :disabled="pending || generating" @click="getSampleCode">重新获取模拟验证码</button>
-            </template>
-          </template>
-          <div v-if="sampleError" role="alert" class="danger">{{ sampleError }}</div>
-        </section>
-        <template v-if="mode === 'register' && !sample">
-          <div v-if="h.hello?.sampleEnrollment" class="window-hint">已有窗口核验码？请填写与窗口一致的资料。</div>
+        <template v-if="mode === 'register'">
           <label
             >就诊人姓名<input v-model.trim="form.name" required maxlength="30" placeholder="填写模拟姓名"
           /></label>
@@ -377,7 +294,8 @@ async function submit() {
             @input="error = ''"
         /></label>
         <PhoneChallenge
-          v-if="(mode === 'register' && !sample) || (mode === 'recover' && canReset)"
+          v-if="mode === 'register' || (mode === 'recover' && canReset)"
+          :enrollment="canSimulate ? { name: form.name, idNumber: form.idNumber, today: h.today } : undefined"
           :hide-mobile="!canReset"
           :key="mode"
           ref="phone"
@@ -441,10 +359,10 @@ async function submit() {
               type="checkbox"
               required
               v-model="form.confirmed"
-            />{{ sample ? '确认使用以上虚构资料生成模拟就诊卡' : '确认资料与窗口核验一致，生成本人电子就诊卡' }}</label
+            />{{ canSimulate ? '确认以上为模拟资料，生成本人电子就诊卡' : '确认资料与窗口核验一致，生成本人电子就诊卡' }}</label
           >
           <p role="alert" v-if="error" class="danger">{{ error }}</p>
-          <button type="submit" class="primary" :disabled="pending || restoring || generating || (!!sample && !secondsLeft)">
+          <button type="submit" class="primary" :disabled="pending || restoring || generating">
             {{
               pending
                 ? '正在处理…'
@@ -472,8 +390,7 @@ async function submit() {
           <h1>建卡成功</h1>
           <PatientTextSize />
         </div>
-        <p v-if="card.simulated">模拟建卡成功，请记好就诊卡号。下次用卡号和刚设置的密码登录。</p>
-        <p v-else>请记好就诊卡号。下次可用卡号或登记的身份证号和密码登录。</p>
+        <p>请记好就诊卡号。下次可用卡号或登记的身份证号和密码登录。</p>
         <div class="card-keys" role="status">
           就诊卡号<b>{{ card.card }}</b>
         </div>
@@ -499,46 +416,6 @@ async function submit() {
 </template>
 
 <style scoped>
-.sample-box {
-  display: grid;
-  gap: 8px;
-  margin: 16px 0;
-  padding: 14px;
-  background: var(--night-tint-mint, #e8f7f3);
-  color: var(--night-copy-mint, #285f5a);
-  font-size: max(14px, .92em);
-  line-height: 1.55;
-  border-radius: 12px;
-  overflow-wrap: anywhere;
-  outline: none;
-}
-.sample-action, .sample-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.sample-action, .sample-title button {
-  min-height: 44px;
-  font-weight: 650;
-  color: var(--night-copy-mint, #00675e);
-}
-.sample-title { justify-content: space-between; }
-.sample-action { font-size: max(17px, 1.1em); }
-.sample-action .last { margin-left: auto; }
-.sample-proof {
-  display: grid;
-  justify-items: center;
-  padding: 12px 0 2px;
-  border-top: 1px solid var(--night-edge, #badfd7);
-  font-variant-numeric: tabular-nums;
-}
-.sample-proof strong {
-  font-size: clamp(25px, 7.6vw, 32px);
-  letter-spacing: .1em;
-  color: var(--night-copy-mint, #00675e);
-}
-.window-hint { margin-bottom: 14px; color: var(--muted); font-size: max(14px, .92em); line-height: 1.5; }
 .entry-form .preview-slots,
 .selection-hint {
   background: var(--night-tint-mint, #e5f6f1);

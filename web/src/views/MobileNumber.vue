@@ -2,7 +2,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { maskLoginNumber } from '../identity'
 
-const props = defineProps<{ id: string; optional?: boolean; disabled?: boolean }>()
+const props = defineProps<{ id: string; optional?: boolean; optionalHint?: string; disabled?: boolean }>()
 const mobile = defineModel<string>({ required: true })
 const input = ref<HTMLInputElement>()
 const editing = ref(false)
@@ -22,7 +22,7 @@ async function edit() {
 </script>
 <template>
   <div class="mobile-number">
-    <label :for="id">模拟手机号<span v-if="optional">（选填）</span></label>
+    <label :for="id">模拟手机号<span v-if="optional">（{{ optionalHint || '选填' }}）</span></label>
     <input
       :id="id" ref="input" type="tel" inputmode="numeric" autocomplete="off"
       :value="masked ? maskLoginNumber(mobile) : mobile"

@@ -81,27 +81,17 @@ final class PatientIdentity {
         return CHECK.charAt(sum % 11);
     }
 
-    // A fictional address segment for generated classroom examples. No caller-supplied identity.
-    static final String SAMPLE_PREFIX = "119999";
-    private static final SecureRandom SAMPLES = new SecureRandom();
-    record Sample(String name, String idNumber, int age, String gender) {
-        @Override public String toString() { return "Sample[redacted]"; }
+    // Self-service classroom aliases may never reserve the counter-verified identity or phone key.
+    String sampleAlias(String key) {
+        return keyedDigest("sample-card:v1:" + key);
     }
 
-    Sample newSample() {
-        LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
-        for (int i = 0; i < 5; i++) {
-            LocalDate born = today.minusYears(18).minusDays(SAMPLES.nextInt(42 * 365));
-            int serial = SAMPLES.nextInt(999) + 1;
-            String prefix = SAMPLE_PREFIX + born.format(DateTimeFormatter.BASIC_ISO_DATE)
-                    + String.format(Locale.ROOT, "%03d", serial);
-            String number = prefix + checkDigit(prefix);
-            if (db.queryForObject("SELECT COUNT(*) FROM patient_identity WHERE identity_digest=?",
-                    Integer.class, keyedDigest(number)) == 0)
-                return new Sample("模拟访客" + prefix.substring(14), number,
-                        Period.between(born, today).getYears(), serial % 2 == 0 ? "女" : "男");
-        }
-        throw new Fault(503, "暂时无法生成模拟资料，请重试");
+    void checkSampleAliases(String digest, String phoneKey) {
+        boolean used = db.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM patient_identity WHERE identity_digest IN (?,?))
+                    OR EXISTS(SELECT 1 FROM demo_phone WHERE phone_key IN (?,?))
+                """, Boolean.class, digest, sampleAlias(digest), phoneKey, sampleAlias(phoneKey));
+        if (used) throw new Fault(409, "证件或手机号已登记，请使用原卡登录或到窗口核对");
     }
 
     String fingerprint(String number, Integer age, String gender) {
@@ -120,18 +110,25 @@ final class PatientIdentity {
         return keyedDigest("phone-reset:v1:" + mobile);
     }
 
-    // Only an existing, validated enrollment can match. Never infer a card from age, name or a masked number.
+    // Resolve a single card before checking the password. Verified aliases always take priority.
     String loginAccount(String input, boolean privateChannel, boolean phoneEnabled) {
         if (FORMAT.matcher(input).matches()) {
             if (!privateChannel || !ready()) return null;
-            return db.query("SELECT card_id FROM patient_identity WHERE identity_digest=?",
-                    rs -> rs.next() ? Long.toString(rs.getLong(1)) : null, keyedDigest(input));
+            String key = keyedDigest(input);
+            return db.query("""
+                    SELECT card_id FROM patient_identity WHERE identity_digest IN (?,?)
+                    ORDER BY CASE WHEN identity_digest=? THEN 0 ELSE 1 END LIMIT 1
+                    """, rs -> rs.next() ? Long.toString(rs.getLong(1)) : null,
+                    key, phoneEnabled ? sampleAlias(key) : key, key);
         }
         if (!MOBILE.matcher(input).matches() || !privateChannel || !phoneEnabled || !ready()) return input;
 
         // Hold the binding until the session is saved. An unbind/rebind must also revoke a concurrent login.
-        Long owner = db.query("SELECT card_id FROM demo_phone WHERE phone_key=? FOR UPDATE",
-                rs -> rs.next() ? rs.getLong(1) : null, mobileKey(input));
+        String key = mobileKey(input);
+        Long owner = db.query("""
+                SELECT card_id FROM demo_phone WHERE phone_key IN (?,?)
+                ORDER BY CASE WHEN phone_key=? THEN 0 ELSE 1 END LIMIT 1 FOR UPDATE
+                """, rs -> rs.next() ? rs.getLong(1) : null, key, sampleAlias(key), key);
         if (owner == null) return input; // Old card numbers can themselves be 11 digits.
         long numeric = Long.parseLong(input);
         if (numeric != owner && db.queryForObject("SELECT COUNT(*) FROM patient WHERE id=?", Integer.class, numeric) != 0)

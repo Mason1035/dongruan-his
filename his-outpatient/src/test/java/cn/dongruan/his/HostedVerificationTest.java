@@ -127,40 +127,89 @@ class HostedVerificationTest {
     }
 
     @Test
-    void sampleCodeCanOnlyEnrollOneGeneratedProfileWithoutPhone() throws Exception {
+    void typedProofMatchesAllThreeFieldsAndOnlyCreatesOneCard() throws Exception {
         String client = "192.0.2.55", issue = "/account/sample-card-code";
-        submitFrom(client, issue, null, Map.of("idNumber", ClinicSupport.testIdentity(30, "女")), 400);
-        submitFrom(client, issue, null, Map.of("mobile", "13100007201"), 400);
-        submitFrom(client, issue, "", Map.of(), 403);
+        String name = "模拟雨桐", id = ClinicSupport.testIdentity(30, "女"), number = "13100007201";
+        var fields = Map.<String, Object>of("name", name, "idNumber", id, "age", 30, "gender", "女", "mobile", number);
+        submitFrom(client, issue, null, Map.of(), 400);
+        for (var change : Map.of("name", " ", "mobile", "12100007123", "idNumber", "123").entrySet()) {
+            var bad = new HashMap<>(fields);
+            bad.put(change.getKey(), change.getValue());
+            submitFrom(client, issue, null, bad, 400);
+        }
+        submitFrom(client, issue, "", fields, 403);
         mvc.perform(post("/api" + issue).secure(true).header("X-Portal", "patient")
-                        .header("Sec-Fetch-Site", "cross-site").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                        .header("Sec-Fetch-Site", "cross-site").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(fields)))
                 .andExpect(status().isForbidden());
-        var issued = submitFrom(client, issue, null, Map.of(), 200).path("list");
+        var issued = submitFrom(client, issue, null, fields, 200).path("list");
         String code = issued.path("code").asText();
         assertThat(code).matches("[0-9]{8}");
         assertThat(issued.path("remainingSeconds").asInt()).isEqualTo(300);
-        var profile = issued.path("profile");
-        String id = profile.path("idNumber").asText();
-        assertThat(id).startsWith(PatientIdentity.SAMPLE_PREFIX).hasSize(18);
+        assertThat(issued.size()).isEqualTo(2);
+        assertThat(issued.toString()).doesNotContain(id, number, name);
+        submitFrom(client, issue, null, fields, 429);
         String password = UUID.randomUUID().toString();
-        var signup = new HashMap<String, Object>(Map.of("name", profile.path("name").asText(),
-                "idNumber", id, "age", profile.path("age").asInt(), "gender", profile.path("gender").asText(),
-                "confirmed", true, "password", password, "code", code, "simulated", true));
+        var signup = new HashMap<>(fields);
+        signup.putAll(Map.of("confirmed", true, "password", password, "code", code, "simulated", true));
         for (var change : Map.<String, Object>of("name", "模拟另一人", "simulated", false,
-                "mobile", "13100007201", "idNumber", ClinicSupport.testIdentity(30, "女")).entrySet()) {
+                "mobile", "13100007202", "idNumber", ClinicSupport.testIdentity(30, "女")).entrySet()) {
             var edited = new HashMap<>(signup);
             edited.put(change.getKey(), change.getValue());
             submitFrom(client, REGISTER, null, edited, 403);
         }
         var result = submitFrom(client, REGISTER, null, signup, 200).path("list");
-        assertThat(result.size()).isEqualTo(1);
-        assertThat(result.path("card").asLong()).isPositive();
+        long card = result.path("card").asLong();
+        assertThat(card).isPositive();
+        assertThat(result.path("masked").asText()).isEqualTo("131****7201");
+        assertThat(db.queryForObject("SELECT real_name FROM patient WHERE id=?", String.class, card)).isEqualTo(name);
         submitFrom(client, REGISTER, null, signup, 403);
-        assertThat(db.queryForObject("SELECT COUNT(*) FROM demo_phone WHERE card_id=?",
-                Integer.class, result.path("card").asLong())).isZero();
-        assertThat(login(id, password)).isNotBlank();
+        submitFrom(client, RESET, null, Map.of("mobile", number, "code", code, "password", "Other-Password-600"), 403);
+        for (var account : List.of(Long.toString(card), id, number)) assertThat(login(account, password)).isNotBlank();
+        var reset = Map.of("purpose", "reset", "name", name, "mobile", number, "card", card, "confirmed", true);
+        var resetCode = submit(ISSUE, login("ROOT", ADMIN), reset, 200).at("/list/code").asText();
+        submitFrom(client, RESET, null, Map.of("mobile", number, "code", resetCode, "password", "Other-Password-600"), 200);
+        assertThat(login(number, "Other-Password-600")).isNotBlank();
         assertThat(db.queryForList("SELECT action_name FROM identity_event").toString())
-                .doesNotContain(id, code, password);
+                .doesNotContain(id, number, code, password);
+    }
+
+    @Test
+    void selfEnrollmentCannotBlockVerifiedIdentitiesOrReplaceAnExistingCard() throws Exception {
+        String client = "192.0.2.56", issue = "/account/sample-card-code";
+        String id = ClinicSupport.testIdentity(28, "男"), number = "13100007206";
+        var data = new HashMap<String, Object>(Map.of("name", "模拟云松", "idNumber", id, "age", 28, "gender", "男",
+                "mobile", number));
+        var signup = new HashMap<>(data);
+        String password = UUID.randomUUID().toString();
+        signup.putAll(Map.of("confirmed", true, "password", password, "simulated", true));
+        signup.put("code", submitFrom(client, issue, null, data, 200).at("/list/code").asText());
+        long sample = submitFrom(client, REGISTER, null, signup, 200).at("/list/card").asLong();
+        for (var change : Map.of("mobile", "13100007207", "idNumber", ClinicSupport.testIdentity(28, "男")).entrySet()) {
+            var duplicate = new HashMap<>(data);
+            duplicate.put(change.getKey(), change.getValue());
+            var duplicateProof = submitFrom(client, issue, null, duplicate, 200);
+            duplicate.putAll(Map.of("confirmed", true, "password", password, "simulated", true,
+                    "code", duplicateProof.at("/list/code").asText()));
+            submitFrom(client, REGISTER, null, duplicate, 409);
+        }
+        data.putAll(Map.of("purpose", "register", "confirmed", true));
+        String verifiedPassword = UUID.randomUUID().toString();
+        signup.put("simulated", false);
+        signup.put("password", verifiedPassword);
+        signup.put("code", submit(ISSUE, login("R001", REG), data, 200).at("/list/code").asText());
+        long verified = submitFrom(client, REGISTER, null, signup, 200).at("/list/card").asLong();
+        assertThat(verified).isNotEqualTo(sample);
+        for (String account : List.of(id, number)) {
+            assertThat(login(account, verifiedPassword)).isNotBlank();
+            submitFrom(client, "/login", null, Map.of("account", account, "password", password), 401);
+        }
+        assertThat(login(Long.toString(sample), password)).isNotBlank();
+        signup.put("simulated", true);
+        signup.put("name", "模拟新访客");
+        data.put("name", "模拟新访客");
+        signup.put("code", submitFrom(client, issue, null, data, 200).at("/list/code").asText());
+        submitFrom(client, REGISTER, null, signup, 409);
     }
 
     @Test

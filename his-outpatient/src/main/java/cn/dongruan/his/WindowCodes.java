@@ -14,7 +14,7 @@ import java.util.UUID;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Staff-verified operations and the separate server-generated teaching exercise. */
+/** Staff-verified operations and a separate self-service classroom exercise. */
 @Component
 final class WindowCodes {
     static final int LIFETIME = 300, RESEND = 30, ATTEMPTS = 5;
@@ -32,8 +32,8 @@ final class WindowCodes {
             return new Target("register:" + digest, LoginSessions.digest(name) + ":" + phoneKey);
         }
 
-        static Target sample(String digest, String name) {
-            return new Target("sample-card:" + digest, LoginSessions.digest(name));
+        static Target sample(String digest, String name, String phoneKey) {
+            return new Target("sample-card:" + digest, LoginSessions.digest(name) + ":" + phoneKey);
         }
 
         static Target binding(long card, int revision, Binding prior, String phoneKey) {
@@ -55,7 +55,9 @@ final class WindowCodes {
     synchronized Issued issue(Target target) {
         Instant now = clock.instant();
         Pending prior = pending.get(target.subject());
-        if (prior != null && now.isBefore(prior.issued().plusSeconds(RESEND)))
+        // A correction to the typed name or phone replaces the prior mock proof immediately.
+        if (prior != null && now.isBefore(prior.issued().plusSeconds(RESEND))
+                && (!target.subject().startsWith("sample-card:") || prior.details().equals(target.details())))
             throw new Fault(429, "请在上次签发 30 秒后再试");
         String code;
         do {

@@ -46,7 +46,10 @@ final class PatientPhone {
     }
 
     Binding forReset(String key) {
-        return db.query(LOOKUP + "WHERE p.phone_key=?", BINDING, key).stream().findFirst()
+        return db.query(LOOKUP + """
+                WHERE p.phone_key IN (?,?)
+                ORDER BY CASE WHEN p.phone_key=? THEN 0 ELSE 1 END LIMIT 1
+                """, BINDING, key, identity.sampleAlias(key), key).stream().findFirst()
                 .orElseThrow(WindowCodes::invalid);
     }
 

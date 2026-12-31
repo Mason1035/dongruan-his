@@ -54,6 +54,9 @@ public class AccountController {
             String idNumber, String mobile, String code, boolean simulated) {
         @Override public String toString() { return "SignUp[redacted]"; }
     }
+    public record SampleRequest(String name, String idNumber, Integer age, String gender, String mobile) {
+        @Override public String toString() { return "SampleRequest[redacted]"; }
+    }
     public record Verification(String purpose, String name, Long card, String idNumber, Integer age,
             String gender, String mobile, boolean confirmed) {
         @Override public String toString() { return "Verification[redacted]"; }
@@ -82,7 +85,7 @@ public class AccountController {
     }
 
     // The staff member verifies the person and the requested operation at the counter.
-    // Only the counter can approve a chosen identity, phone binding or password reset.
+    // Only the counter can approve verified aliases, changes to a binding or a password reset.
     @PostMapping("/window-code")
     @Transactional
     public RestBean<WindowCodes.Issued> issue(@RequestBody Verification form) {
@@ -129,14 +132,14 @@ public class AccountController {
     }
 
     @PostMapping("/sample-card-code")
-    public RestBean<Object> sampleCardCode(@RequestBody Map<String, Object> body) {
+    public RestBean<WindowCodes.Issued> sampleCardCode(@RequestBody SampleRequest form) {
         requireSamplePortal();
         access.limit("sample-card:" + request.getRemoteAddr(), 10);
-        if (!body.isEmpty()) throw new Fault(400, "模拟资料由系统生成，请勿提交个人信息");
-        var sample = identity.newSample();
-        String digest = identity.fingerprint(sample.idNumber(), sample.age(), sample.gender());
-        var issued = codes.issue(Target.sample(digest, sample.name()));
-        return ok(Map.of("profile", sample, "code", issued.code(), "remainingSeconds", issued.remainingSeconds()));
+        String name = PatientIdentity.cardName(form.name());
+        String digest = identity.fingerprint(form.idNumber(), form.age(), form.gender());
+        String phoneKey = identity.mobileKey(form.mobile());
+        // Never return the submitted fields, a card, or the registration status of either number.
+        return new RestBean<>(codes.issue(Target.sample(digest, name, phoneKey)));
     }
 
     @PostMapping("/register")
@@ -144,20 +147,16 @@ public class AccountController {
     public RestBean<Object> register(@RequestBody SignUp form) {
         access.limit("register:" + request.getRemoteAddr(), 10);
         check(form.confirmed(), "请确认使用模拟身份");
-        if (form.simulated()) {
-            requireSamplePortal();
-            if (form.mobile() != null || form.idNumber() == null || !form.idNumber().startsWith(PatientIdentity.SAMPLE_PREFIX))
-                throw new Fault(403, "模拟建卡只能使用系统生成的资料，不能绑定手机号");
-        }
+        if (form.simulated()) requireSamplePortal();
         Patient p = new Patient();
         p.realName = PatientIdentity.cardName(form.name());
         String digest = identity.fingerprint(form.idNumber(), form.age(), form.gender());
-        String phoneKey = phones.optionalKey(form.mobile());
-        if (!phoneKey.isEmpty()) phones.requirePortal();
+        String phoneKey = form.simulated() ? identity.mobileKey(form.mobile()) : phones.optionalKey(form.mobile());
+        if (!form.simulated() && !phoneKey.isEmpty()) phones.requirePortal();
         String password = IdentityDirectory.validatePassword(form.password());
         if (form.simulated()) {
             try {
-                codes.consume(Target.sample(digest, p.realName), form.code());
+                codes.consume(Target.sample(digest, p.realName, phoneKey), form.code());
             } catch (Fault invalid) {
                 throw new Fault(403, "模拟验证码有误或已失效，请重新获取");
             }
@@ -169,12 +168,18 @@ public class AccountController {
         p.createdAt = LocalDateTime.now();
         p.pinDigest = PASSWORDS.encode(password);
         submissions.gate();
-        identity.available(digest);
+        if (form.simulated()) {
+            identity.checkSampleAliases(digest, phoneKey);
+            digest = identity.sampleAlias(digest);
+            phoneKey = identity.sampleAlias(phoneKey);
+        } else {
+            identity.available(digest);
+        }
         patients.addPatient(p);
         identity.bind(p.id, digest);
         security.initialize(p.id);
         String masked = phoneKey.isEmpty() ? "" : phones.store(p.id, form.mobile(), phoneKey, null).masked();
-        directory.log("就诊卡 " + p.id, form.simulated() ? "自助建卡 · 系统生成模拟资料"
+        directory.log("就诊卡 " + p.id, form.simulated() ? "自助建卡 · 自填资料及模拟手机号"
                 : masked.isEmpty() ? "自助建卡 · 窗口已核验" : "自助建卡 · 绑定找回密码手机号");
         return ok(masked.isEmpty() ? Map.of("card", p.id) : Map.of("card", p.id, "masked", masked));
     }
