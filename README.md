@@ -212,7 +212,8 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 | 入口 | 操作与边界 |
 | --- | --- |
 | 患者服务 → 登录 | 输入建卡时登记的身份证号、已绑定的模拟手机号或就诊卡号，任选一种，使用同一个就诊卡密码。身份证末位 X 不区分大小写。未登记身份证号的旧卡仍可用卡号登录。 |
-| 患者服务 → 自助建卡 | 挂号员在「挂号收费 → 建卡核验」当面核对虚构姓名、18 位模拟身份证号及选填的手机号。患者在 5 分钟内填写相同资料和 8 位建卡核验码，自行设置密码。证件按格式和校验位检查，仅保存带密钥的摘要。 |
+| 患者网页 → 自助建卡 → 获取模拟验证码 | 教学环境自动生成虚构资料，显示并填入 8 位模拟验证码。5 分钟内设置密码、勾选确认并建卡。记下卡号，下次用卡号和密码登录。此方式不绑定手机号。 |
+| 患者服务 → 自助建卡 → 手填资料 | 挂号员在「挂号收费 → 建卡核验」当面核对虚构姓名、18 位模拟身份证号及选填的手机号。患者在 5 分钟内填写相同资料和 8 位建卡核验码，自行设置密码。证件按格式和校验位检查，仅保存带密钥的摘要。 |
 | 患者服务 → 我的 → 账号安全 | 已有卡绑定或换绑时需当前密码和绑号核验码，解绑需本人密码。手机号离开输入框后显示为 `131****0001`。 |
 | 管理中心 → 就诊卡补发 → 窗口核验 | 管理员当面核对后签发建卡、绑号或重置核验码。找回密码时，在任意设备填写已绑定的号码、重置核验码和新密码。每个码只可使用一次，不能登录。系统不发送短信。 |
 | 患者服务 → 智能导诊 → 云医助手 | 可以直接描述不适。匹配到已发布的健康知识时展示院内依据，未命中且启用模型时可单次同意发送问题。急症优先提示求助，个人报告与用药请找医生或药师。 |
@@ -309,7 +310,8 @@ java -jar his-outpatient/target/dongruan-his.jar --spring.profiles.active=local 
 | `POST /api/appointments/{id}/check-in`、`PUT /api/appointments/{id}/reschedule` | 报到或改约，需要预约修订号 revision |
 | `GET /api/screen/events` | SSE 只发送队列刷新信号 |
 | `POST /api/account/window-code` | 仅挂号员和管理员可签发建卡核验码，绑号和重置密码仅限管理员签发。核验码由窗口当面交给本人 |
-| `POST /api/account/register`、`POST /api/account/password` | 凭窗口核验码和一致的资料建卡，登录后可改密。建卡仅返回卡号及可选的脱敏手机号 |
+| `POST /api/account/sample-card-code` | 仅教学患者端使用。发送空对象 `{}`，获取系统生成的虚构资料和一次性模拟建卡码。不能指定证件、手机号，也不能用来登录或重置密码 |
+| `POST /api/account/register`、`POST /api/account/password` | 手填资料凭窗口核验码建卡。传入 `simulated: true` 时只接受系统生成的资料和配套模拟码。建卡仅返回卡号及可选的脱敏手机号，登录后可改密 |
 | `GET /api/account/phone`、`POST /api/account/phone/{bind,unbind}` | 仅患者本人可查看和管理绑定。换绑后旧号码失效 |
 | `POST /api/account/phone/reset-password` | 用已绑定的模拟手机号和一次性重置核验码设密。重置后需用新密码登录 |
 | `GET /api/account/family`、`POST /api/account/invite`、`POST /api/account/link` | 查询就诊人、生成一次性授权码、接受授权 |

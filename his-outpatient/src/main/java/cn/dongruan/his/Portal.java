@@ -44,7 +44,8 @@ public class Portal {
     @GetMapping("/hello")
     RestBean<Object> hello() {
         return ok(Map.of("application", "dongruan-his", "version", "4.1.0", "demo", access.demo, "sample", access.sample, "today",
-                LocalDate.now(), "ai", help.enabled(), "phoneRecovery", phones.available()));
+                LocalDate.now(), "ai", help.enabled(), "phoneRecovery", phones.available(),
+                "sampleEnrollment", phones.available()));
     }
 
     @PostMapping("/demo/{role}")

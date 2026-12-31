@@ -69,12 +69,39 @@ final class PatientIdentity {
         int years = Period.between(born, today).getYears();
         if (born.isAfter(today) || years > 120) throw new Fault(400, "请核对身份证中的出生日期和年龄");
         if (number.startsWith("000",14)) throw new Fault(400, "身份证顺序码无效");
-        int sum = 0;
-        for (int i=0; i<17; i++) sum += (number.charAt(i)-'0') * WEIGHTS[i];
-        if (CHECK.charAt(sum % 11) != number.charAt(17)) throw new Fault(400, "身份证校验位不正确，请核对号码");
+        if (checkDigit(number) != number.charAt(17)) throw new Fault(400, "身份证校验位不正确，请核对号码");
         check(age != null && age == years && ((number.charAt(16)-'0') % 2 == 0 ? "女" : "男").equals(gender),
                 "年龄或性别与身份证不符，请核对");
         return number;
+    }
+
+    private static char checkDigit(String number) {
+        int sum = 0;
+        for (int i=0; i<17; i++) sum += (number.charAt(i)-'0') * WEIGHTS[i];
+        return CHECK.charAt(sum % 11);
+    }
+
+    // A fictional address segment for generated classroom examples. No caller-supplied identity.
+    static final String SAMPLE_PREFIX = "119999";
+    private static final SecureRandom SAMPLES = new SecureRandom();
+    record Sample(String name, String idNumber, int age, String gender) {
+        @Override public String toString() { return "Sample[redacted]"; }
+    }
+
+    Sample newSample() {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
+        for (int i = 0; i < 5; i++) {
+            LocalDate born = today.minusYears(18).minusDays(SAMPLES.nextInt(42 * 365));
+            int serial = SAMPLES.nextInt(999) + 1;
+            String prefix = SAMPLE_PREFIX + born.format(DateTimeFormatter.BASIC_ISO_DATE)
+                    + String.format(Locale.ROOT, "%03d", serial);
+            String number = prefix + checkDigit(prefix);
+            if (db.queryForObject("SELECT COUNT(*) FROM patient_identity WHERE identity_digest=?",
+                    Integer.class, keyedDigest(number)) == 0)
+                return new Sample("模拟访客" + prefix.substring(14), number,
+                        Period.between(born, today).getYears(), serial % 2 == 0 ? "女" : "男");
+        }
+        throw new Fault(503, "暂时无法生成模拟资料，请重试");
     }
 
     String fingerprint(String number, Integer age, String gender) {

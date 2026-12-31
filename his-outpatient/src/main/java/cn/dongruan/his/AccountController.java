@@ -51,7 +51,7 @@ public class AccountController {
 
     public record SignUp(String name, String gender, Integer age, String password, boolean confirmed,
             @com.fasterxml.jackson.annotation.JsonProperty(access=com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
-            String idNumber, String mobile, String code) {
+            String idNumber, String mobile, String code, boolean simulated) {
         @Override public String toString() { return "SignUp[redacted]"; }
     }
     public record Verification(String purpose, String name, Long card, String idNumber, Integer age,
@@ -82,7 +82,7 @@ public class AccountController {
     }
 
     // The staff member verifies the person and the requested operation at the counter.
-    // No patient-facing endpoint issues a code or confirms whether a number is registered.
+    // Only the counter can approve a chosen identity, phone binding or password reset.
     @PostMapping("/window-code")
     @Transactional
     public RestBean<WindowCodes.Issued> issue(@RequestBody Verification form) {
@@ -122,19 +122,48 @@ public class AccountController {
         return new RestBean<>(codes.issue(target));
     }
 
+    private void requireSamplePortal() {
+        if (!phones.available() || !"patient".equals(request.getHeader("X-Portal"))
+                || "cross-site".equals(request.getHeader("Sec-Fetch-Site")))
+            throw new Fault(403, "仅限教学环境的患者端模拟建卡");
+    }
+
+    @PostMapping("/sample-card-code")
+    public RestBean<Object> sampleCardCode(@RequestBody Map<String, Object> body) {
+        requireSamplePortal();
+        access.limit("sample-card:" + request.getRemoteAddr(), 10);
+        if (!body.isEmpty()) throw new Fault(400, "模拟资料由系统生成，请勿提交个人信息");
+        var sample = identity.newSample();
+        String digest = identity.fingerprint(sample.idNumber(), sample.age(), sample.gender());
+        var issued = codes.issue(Target.sample(digest, sample.name()));
+        return ok(Map.of("profile", sample, "code", issued.code(), "remainingSeconds", issued.remainingSeconds()));
+    }
+
     @PostMapping("/register")
     @Transactional
     public RestBean<Object> register(@RequestBody SignUp form) {
         access.limit("register:" + request.getRemoteAddr(), 10);
         check(form.confirmed(), "请确认使用模拟身份");
+        if (form.simulated()) {
+            requireSamplePortal();
+            if (form.mobile() != null || form.idNumber() == null || !form.idNumber().startsWith(PatientIdentity.SAMPLE_PREFIX))
+                throw new Fault(403, "模拟建卡只能使用系统生成的资料，不能绑定手机号");
+        }
         Patient p = new Patient();
         p.realName = PatientIdentity.cardName(form.name());
         String digest = identity.fingerprint(form.idNumber(), form.age(), form.gender());
         String phoneKey = phones.optionalKey(form.mobile());
         if (!phoneKey.isEmpty()) phones.requirePortal();
         String password = IdentityDirectory.validatePassword(form.password());
-        // Verify the exact staff-approved identity before any duplicate check, card or login alias.
-        codes.consume(Target.registration(digest, p.realName, phoneKey), form.code());
+        if (form.simulated()) {
+            try {
+                codes.consume(Target.sample(digest, p.realName), form.code());
+            } catch (Fault invalid) {
+                throw new Fault(403, "模拟验证码有误或已失效，请重新获取");
+            }
+        } else {
+            codes.consume(Target.registration(digest, p.realName, phoneKey), form.code());
+        }
         p.age = form.age();
         p.gender = form.gender();
         p.createdAt = LocalDateTime.now();
@@ -145,7 +174,8 @@ public class AccountController {
         identity.bind(p.id, digest);
         security.initialize(p.id);
         String masked = phoneKey.isEmpty() ? "" : phones.store(p.id, form.mobile(), phoneKey, null).masked();
-        directory.log("就诊卡 " + p.id, masked.isEmpty() ? "自助建卡 · 窗口已核验" : "自助建卡 · 绑定找回密码手机号");
+        directory.log("就诊卡 " + p.id, form.simulated() ? "自助建卡 · 系统生成模拟资料"
+                : masked.isEmpty() ? "自助建卡 · 窗口已核验" : "自助建卡 · 绑定找回密码手机号");
         return ok(masked.isEmpty() ? Map.of("card", p.id) : Map.of("card", p.id, "masked", masked));
     }
 

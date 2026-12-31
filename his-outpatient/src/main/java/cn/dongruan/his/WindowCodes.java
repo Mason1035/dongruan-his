@@ -14,7 +14,7 @@ import java.util.UUID;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** In-person handoff in the teaching clinic. Only a verified staff request may issue a code. */
+/** Staff-verified operations and the separate server-generated teaching exercise. */
 @Component
 final class WindowCodes {
     static final int LIFETIME = 300, RESEND = 30, ATTEMPTS = 5;
@@ -30,6 +30,10 @@ final class WindowCodes {
     record Target(String subject, String details) {
         static Target registration(String digest, String name, String phoneKey) {
             return new Target("register:" + digest, LoginSessions.digest(name) + ":" + phoneKey);
+        }
+
+        static Target sample(String digest, String name) {
+            return new Target("sample-card:" + digest, LoginSessions.digest(name));
         }
 
         static Target binding(long card, int revision, Binding prior, String phoneKey) {

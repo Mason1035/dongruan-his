@@ -29,7 +29,7 @@ class ApiDocumentation {
     @Bean
     OpenApiCustomizer portalRules() {
         Set<String> open = Set.of("/api/hello", "/api/login", "/api/account/register",
-                "/api/account/phone/reset-password",
+                "/api/account/phone/reset-password", "/api/account/sample-card-code",
                 "/api/appointments/week", "/api/screen", "/api/screen/events");
         return api -> {
             api.getPaths().remove("/api/demo/{role}");
@@ -54,20 +54,22 @@ class ApiDocumentation {
                     op.setDescription("患者可用就诊卡号、建卡时登记的身份证号或已绑定手机号和原密码登录。验证码不能登录。医护与管理入口沿用工号。");
                 if (path.equals("/api/account/window-code"))
                     op.setDescription("当面核验后签发一次性核验码。挂号员只能办理建卡，管理员还可办理绑号与密码重置。");
+                if (path.equals("/api/account/sample-card-code"))
+                    op.setDescription("教学患者端以空对象申请系统生成的虚构资料和一次性模拟建卡码，不接受指定身份或手机号。");
                 if (path.equals("/api/account/register"))
-                    op.setDescription("提交与窗口核验一致的姓名、证件、可选模拟手机号及建卡核验码。绑定号码须从患者入口提交。");
+                    op.setDescription("手填资料须与窗口核验一致。simulated=true 仅可提交系统生成的资料和配套模拟码，不允许绑定手机号。");
                 if (path.equals("/api/account/phone/reset-password"))
                     op.setDescription("凭已绑定的模拟手机号和窗口签发的重置核验码设置新密码。不会自动登录。");
-                boolean phone = path.startsWith("/api/account/phone");
-                if (!guest || phone || path.equals("/api/login") || path.equals("/api/appointments/week")) {
+                boolean patientOnly = path.startsWith("/api/account/phone") || path.equals("/api/account/sample-card-code");
+                if (!guest || patientOnly || path.equals("/api/login") || path.equals("/api/appointments/week")) {
                     var entry = new StringSchema();
-                    entry.setEnum(phone ? List.of("patient") : List.of("patient", "workbench", "admin"));
+                    entry.setEnum(patientOnly ? List.of("patient") : List.of("patient", "workbench", "admin"));
                     op.addParametersItem(new Parameter()
                                     .name("X-Portal")
                                     .in("header")
                                     .schema(entry)
-                                    .required(phone)
-                                    .description(phone ? "模拟手机号仅对患者入口开放，验证码不可用于登录"
+                                    .required(patientOnly)
+                                    .description(patientOnly ? "仅对教学环境患者入口开放，验证码不可用于登录"
                                                        : "浏览器入口与工号必须匹配，医护为 workbench"));
                     if (!guest || path.equals("/api/appointments/week")) {
                         op.addParametersItem(new Parameter()

@@ -298,6 +298,7 @@ export interface Board {
 }
 export interface Hello {
   phoneRecovery: boolean
+  sampleEnrollment?: boolean
   demo: boolean
   sample: boolean
   today: string

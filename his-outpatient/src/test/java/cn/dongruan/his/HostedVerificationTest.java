@@ -42,8 +42,12 @@ class HostedVerificationTest {
     @Autowired JdbcTemplate db;
 
     private JsonNode submit(String path, String session, Object body, int expected) throws Exception {
+        return submitFrom("192.0.2.18", path, session, body, expected);
+    }
+
+    private JsonNode submitFrom(String client, String path, String session, Object body, int expected) throws Exception {
         var req = post("/api" + path).secure(true).with(r -> {
-            r.setRemoteAddr("192.0.2.18");
+            r.setRemoteAddr(client);
             r.setServerName("demo.example.org");
             return r;
         }).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(body));
@@ -120,6 +124,43 @@ class HostedVerificationTest {
         assertThat(login(number, updated)).isNotBlank();
         assertThat(db.queryForList("SELECT action_name FROM identity_event").toString())
                 .doesNotContain(number, id, code, resetCode, updated);
+    }
+
+    @Test
+    void sampleCodeCanOnlyEnrollOneGeneratedProfileWithoutPhone() throws Exception {
+        String client = "192.0.2.55", issue = "/account/sample-card-code";
+        submitFrom(client, issue, null, Map.of("idNumber", ClinicSupport.testIdentity(30, "女")), 400);
+        submitFrom(client, issue, null, Map.of("mobile", "13100007201"), 400);
+        submitFrom(client, issue, "", Map.of(), 403);
+        mvc.perform(post("/api" + issue).secure(true).header("X-Portal", "patient")
+                        .header("Sec-Fetch-Site", "cross-site").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        var issued = submitFrom(client, issue, null, Map.of(), 200).path("list");
+        String code = issued.path("code").asText();
+        assertThat(code).matches("[0-9]{8}");
+        assertThat(issued.path("remainingSeconds").asInt()).isEqualTo(300);
+        var profile = issued.path("profile");
+        String id = profile.path("idNumber").asText();
+        assertThat(id).startsWith(PatientIdentity.SAMPLE_PREFIX).hasSize(18);
+        String password = UUID.randomUUID().toString();
+        var signup = new HashMap<String, Object>(Map.of("name", profile.path("name").asText(),
+                "idNumber", id, "age", profile.path("age").asInt(), "gender", profile.path("gender").asText(),
+                "confirmed", true, "password", password, "code", code, "simulated", true));
+        for (var change : Map.<String, Object>of("name", "模拟另一人", "simulated", false,
+                "mobile", "13100007201", "idNumber", ClinicSupport.testIdentity(30, "女")).entrySet()) {
+            var edited = new HashMap<>(signup);
+            edited.put(change.getKey(), change.getValue());
+            submitFrom(client, REGISTER, null, edited, 403);
+        }
+        var result = submitFrom(client, REGISTER, null, signup, 200).path("list");
+        assertThat(result.size()).isEqualTo(1);
+        assertThat(result.path("card").asLong()).isPositive();
+        submitFrom(client, REGISTER, null, signup, 403);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM demo_phone WHERE card_id=?",
+                Integer.class, result.path("card").asLong())).isZero();
+        assertThat(login(id, password)).isNotBlank();
+        assertThat(db.queryForList("SELECT action_name FROM identity_event").toString())
+                .doesNotContain(id, code, password);
     }
 
     @Test
